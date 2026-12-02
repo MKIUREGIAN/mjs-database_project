@@ -1,25 +1,20 @@
-x-mariadb: &mariadb
-  image: ${MARIADB_IMAGE:-mariadb:13.1}
-  environment:
-    MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env first}
-    MARIADB_DATABASE: shop
-  command: ["--innodb-buffer-pool-size=1G", "--innodb-flush-log-at-trx-commit=2", "--max-allowed-packet=64M"]
-  healthcheck:
-    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-    interval: 5s
-    timeout: 5s
-    retries: 30
-
 services:
-  db:
-    <<: *mariadb
-    ports: ["127.0.0.1:33306:3306"]
+  mariadb:
+    image: mariadb:11.0
+    container_name: optimizer-workbench-db
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: optworkbench
+    ports:
+      - "3306:3306"
     volumes:
-      - dbdata:/var/lib/mysql
-      - ./sql:/sql:ro          # lets you run: source /sql/queries.sql inside the mariadb client
-  db_replay:
-    <<: *mariadb
-    ports: ["127.0.0.1:33307:3306"]
+      - ./sql:/docker-entrypoint-initdb.d:ro
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mariadb-admin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 volumes:
-  dbdata:
+  mariadb_data:
