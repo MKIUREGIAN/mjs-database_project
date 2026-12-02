@@ -68,32 +68,25 @@ Write the actual findings after running the experiments. Do not claim results be
 ## Repository map
 
 .
-├── README.md
-├── DEVELOPERREADME.md
-├── docker-compose.yml
-├── setup.sh
-├── .env.example
-├── .gitignore
-├── LICENSE
-│
+├── backend/                  FastAPI application
+│   └── app/
+│       ├── api/              routes, schemas, dependencies
+│       ├── db/               models, repositories, vector SQL, maintenance
+│       ├── generators/       optional LLM generation
+│       └── services/         ingestion, chunking, embeddings, search, RAG
+├── frontend/                 React + TypeScript application
+├── database/schema/          MariaDB schema + VECTOR INDEX DDL
+├── data/
+│   ├── raw/                  reproducible Wikipedia snapshots
+│   ├── ground_truth/         40-question retrieval ground truth
+│   ├── prebuilt/             portable JSON + mariadb-client SQL corpus snapshots
+│   └── manifest.json         corpus/index configuration
+├── experiments/              benchmark/evaluation harnesses
+│   └── results/              machine-readable result JSON + Ubuntu cross-machine runs
+├── scripts/                  ingest/index/demo/search utilities
 ├── sql/
-│   ├── schema.sql
-│   ├── seed.sql
-│   ├── queries.sql
-│   ├── bad-plan.sql
-│   ├── histograms.sql
-│   ├── costs.sql
-│   └── context-recorder.sql
-│
-├── scripts/
-│   ├── run_benchmarks.py
-│   ├── compare_plans.py
-│   └── setup_database.sh
-│
-├── docs/
-│   ├── reading-plans.md
-│   └── findings.md
-│
+│   └── examples.sql          pasteable MariaDB vector-search walkthrough
+├── tests/                    backend unit/integration tests + CI fixture
 ├── examples/
 │   ├── 01-explain-basics.sql
 │   ├── 02-analyze-vs-explain.sql
@@ -103,7 +96,6 @@ Write the actual findings after running the experiments. Do not claim results be
 │
 ├── tests/
 │   └── test_plans.py
-│
 └── results/
     └── benchmarks.json
 
