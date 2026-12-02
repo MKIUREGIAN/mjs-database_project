@@ -1,4 +1,4 @@
-A project for area 7, "The optimizer, opened up" for the  ['MariaDB student database projects, 2026-09'].
+A project for area 7, "The optimizer, opened up" for the  [MariaDB student database projects, 2026-09](https://mariadb.org/bachelor_hackathon_2026-09/.)
 # The Optimizer, Opened Up
 
 ## What this project does
