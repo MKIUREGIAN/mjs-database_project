@@ -1,3 +1,19 @@
+<<<<<<< HEAD
+=======
+<<<<<<< HEAD
+x-mariadb: &mariadb
+  image: ${MARIADB_IMAGE:-mariadb:13.1}
+  environment:
+    MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env first}
+    MARIADB_DATABASE: shop
+  command: ["--innodb-buffer-pool-size=1G", "--innodb-flush-log-at-trx-commit=2", "--max-allowed-packet=64M"]
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 5s
+    timeout: 5s
+    retries: 30
+
+>>>>>>> 73bc5c7 (Add The optimizer,opened up project)
 services:
   mariadb:
     image: mariadb:11.0
@@ -17,4 +33,24 @@ services:
       retries: 5
 
 volumes:
+<<<<<<< HEAD
   mariadb_data:
+=======
+  dbdata:
+=======
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: optimizer
+      POSTGRES_PASSWORD: local_project_only
+      POSTGRES_DB: optimizer_lab
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
+>>>>>>> 8b88764 (Add optimizer workbench project)
+>>>>>>> 73bc5c7 (Add The optimizer,opened up project)
