@@ -1,21 +1,36 @@
 services:
   db:
-    image: mariadb:11.0
-    container_name: optimizer-workbench-db
+    image: mariadb:13.1
+    container_name: optworkbench-main
     environment:
-      MARIADB_ROOT_PASSWORD: rootpass
-      MARIADB_DATABASE: optworkbench
-      MARIADB_USER: app
-      MARIADB_PASSWORD: apppass
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env}
+      MARIADB_DATABASE: shop
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${DB_PORT:-33306}:3306"
     volumes:
-      - mariadb_data:/var/lib/mysql
+      - main_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
+
+  replay:
+    image: mariadb:13.1
+    container_name: optworkbench-replay
+    environment:
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env}
+      MARIADB_DATABASE: shop
+    ports:
+      - "127.0.0.1:${DB_REPLAY_PORT:-33307}:3306"
+    volumes:
+      - replay_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
-  mariadb_data:
+  main_data:
+  replay_data:
