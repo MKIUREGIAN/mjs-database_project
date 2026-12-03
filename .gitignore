@@ -1,7 +1,8 @@
+.env
 .venv/
 __pycache__/
 *.pyc
-.env
-*.db
+results/*.local.json
+results/benchmarks.json.bak
+*.log
 .DS_Store
-.github/
