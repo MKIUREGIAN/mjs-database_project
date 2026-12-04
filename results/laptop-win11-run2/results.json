@@ -1,0 +1,2480 @@
+{
+  "meta": {
+    "mariadb": "13.1.2-MariaDB",
+    "os": "Windows-11-10.0.26200-SP0",
+    "cpu": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_count": 8,
+    "python": "3.12.10",
+    "innodb_buffer_pool_mb": 1024,
+    "rows": {
+      "customers": 100000,
+      "products": 5000,
+      "orders": 500000,
+      "order_items": 1500000
+    },
+    "tables": [
+      {
+        "table_name": "customers",
+        "table_rows": 100344,
+        "data_length": 3686400,
+        "index_length": 1589248
+      },
+      {
+        "table_name": "orders",
+        "table_rows": 498883,
+        "data_length": 28884992,
+        "index_length": 38862848
+      },
+      {
+        "table_name": "order_items",
+        "table_rows": 1497574,
+        "data_length": 51986432,
+        "index_length": 59899904
+      },
+      {
+        "table_name": "products",
+        "table_rows": 5000,
+        "data_length": 180224,
+        "index_length": 81920
+      }
+    ],
+    "started": "2026-12-04T18:21:33",
+    "repeats": 7,
+    "machine": "laptop-win11-run2",
+    "finished": "2026-12-04T18:27:32"
+  },
+  "plan_vs_actual": {
+    "q1_rare_status": {
+      "sql": "SELECT id, total FROM orders WHERE status = 'disputed' AND created_at > '2025-06-01'",
+      "look_for": "Two indexes could be used (idx_status, idx_created). The rare value wins: 500 rows instead of ~290,000.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "orders",
+          "type": "ref",
+          "key": "idx_status",
+          "rows": 500.0,
+          "r_rows": 500.0,
+          "ratio": 1.0,
+          "filtered": 63.93,
+          "r_filtered": 100.0,
+          "extra": "Using index condition; Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          5.024,
+          4.699,
+          6.092,
+          4.874,
+          4.762,
+          5.089,
+          9.059
+        ],
+        "median_ms": 5.023500001698267,
+        "min_ms": 4.699399996752618,
+        "max_ms": 9.059300002263626,
+        "stdev_ms": 1.571662419192383,
+        "cv": 0.3128620321809614
+      },
+      "r_total_time_ms": [
+        1.335993573
+      ]
+    },
+    "q2_common_status": {
+      "sql": "SELECT id, total FROM orders WHERE status = 'delivered' AND created_at > '2025-12-15'",
+      "look_for": "Now the date range is the selective part, so idx_created is used instead of idx_status.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "orders",
+          "type": "range",
+          "key": "idx_created",
+          "rows": 10400.0,
+          "r_rows": 10400.0,
+          "ratio": 1.0,
+          "filtered": 99.78,
+          "r_filtered": 0.0,
+          "extra": "Using index condition; Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          27.474,
+          23.926,
+          27.203,
+          28.162,
+          22.593,
+          30.797,
+          26.657
+        ],
+        "median_ms": 27.203100002225256,
+        "min_ms": 22.592899997107452,
+        "max_ms": 30.79740000248421,
+        "stdev_ms": 2.7184579767362216,
+        "cv": 0.09993191866051471
+      },
+      "r_total_time_ms": [
+        48.40340878
+      ]
+    },
+    "q3_join_small_country": {
+      "sql": "SELECT o.id, o.total FROM customers c JOIN orders o ON o.customer_id = c.id WHERE c.country = 'LU' AND o.status = 'shipped'",
+      "look_for": "Join order: the 1,000 LU customers drive the join; compare rows/filtered with r_rows/r_filtered on orders.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "c",
+          "type": "ref",
+          "key": "idx_country",
+          "rows": 1000.0,
+          "r_rows": 1000.0,
+          "ratio": 1.0,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": "Using where; Using index"
+        },
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "o",
+          "type": "ref",
+          "key": "idx_customer",
+          "rows": 5.0,
+          "r_rows": 5.05,
+          "ratio": 1.01,
+          "filtered": 7.76,
+          "r_filtered": 3.96,
+          "extra": "Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          24.248,
+          19.964,
+          23.541,
+          22.071,
+          21.445,
+          21.924,
+          21.609
+        ],
+        "median_ms": 21.924000000581145,
+        "min_ms": 19.963700000516837,
+        "max_ms": 24.24819999941974,
+        "stdev_ms": 1.4115103395759196,
+        "cv": 0.06438197133454225
+      },
+      "r_total_time_ms": [
+        19.56487524
+      ]
+    },
+    "q4_three_way_join": {
+      "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3, 4)",
+      "look_for": "Which table comes first depends on how selective total >= 1000 looks. See experiment 2.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "o",
+          "type": "ALL",
+          "key": null,
+          "rows": 500000.0,
+          "r_rows": 500000.0,
+          "ratio": 1.0,
+          "filtered": 0.58,
+          "r_filtered": 0.5,
+          "extra": "Using where"
+        },
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "i",
+          "type": "ref",
+          "key": "idx_order",
+          "rows": 3.0,
+          "r_rows": 3.0,
+          "ratio": 1.0,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": ""
+        },
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "p",
+          "type": "eq_ref",
+          "key": "PRIMARY",
+          "rows": 1.0,
+          "r_rows": 1.0,
+          "ratio": 1.0,
+          "filtered": 10.0,
+          "r_filtered": 9.51,
+          "extra": "Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          264.336,
+          292.328,
+          319.865,
+          341.809,
+          354.567,
+          336.43,
+          320.723
+        ],
+        "median_ms": 320.723499997257,
+        "min_ms": 264.33629999883124,
+        "max_ms": 354.5669999984966,
+        "stdev_ms": 31.067350366568643,
+        "cv": 0.0968664608824559
+      },
+      "r_total_time_ms": [
+        433.6811194
+      ]
+    },
+    "q5_group_by": {
+      "sql": "SELECT channel, COUNT(*), SUM(total) FROM orders WHERE created_at >= '2025-07-01' GROUP BY channel",
+      "look_for": "Range or full scan? The date covers ~25% of the table. 'Using temporary' = GROUP BY needs a temp table.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "orders",
+          "type": "ALL",
+          "key": null,
+          "rows": 500000.0,
+          "r_rows": 500000.0,
+          "ratio": 1.0,
+          "filtered": 52.99,
+          "r_filtered": 24.98,
+          "extra": "Using where; Using temporary; Using filesort"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          379.706,
+          409.81,
+          478.354,
+          507.198,
+          571.74,
+          420.663,
+          408.273
+        ],
+        "median_ms": 420.6631000015477,
+        "min_ms": 379.70639999912237,
+        "max_ms": 571.7398999986472,
+        "stdev_ms": 68.26389716573063,
+        "cv": 0.16227688419896935
+      },
+      "r_total_time_ms": [
+        413.0641396
+      ]
+    },
+    "q6_pending_oldest": {
+      "sql": "SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+      "look_for": "The wrong plan of experiment 4: rows says ~165, r_rows says ~485,000.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "orders",
+          "type": "index",
+          "key": "idx_created",
+          "rows": 171.0,
+          "r_rows": 485010.0,
+          "ratio": 2836.315789473684,
+          "filtered": 5.82,
+          "r_filtered": 0.0,
+          "extra": "Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          1027.607,
+          1336.49,
+          1062.389,
+          955.878,
+          1055.571,
+          1367.15,
+          984.707
+        ],
+        "median_ms": 1055.57140000019,
+        "min_ms": 955.8777999991435,
+        "max_ms": 1367.149600002449,
+        "stdev_ms": 167.74855776736334,
+        "cv": 0.15891730087356779
+      },
+      "r_total_time_ms": [
+        1002.261427
+      ]
+    },
+    "q7_table_elimination": {
+      "sql": "SELECT o.id, o.total FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.status = 'disputed'",
+      "look_for": "customers is not in the plan at all: no column of it is used and the join is on its primary key.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "o",
+          "type": "ref",
+          "key": "idx_status",
+          "rows": 500.0,
+          "r_rows": 500.0,
+          "ratio": 1.0,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": "Using index condition"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          5.53,
+          4.971,
+          4.838,
+          5.449,
+          5.729,
+          5.379,
+          5.533
+        ],
+        "median_ms": 5.448500000056811,
+        "min_ms": 4.837500000576256,
+        "max_ms": 5.728800002543721,
+        "stdev_ms": 0.3231176967720953,
+        "cv": 0.05930397297765003
+      },
+      "r_total_time_ms": [
+        1.439401344
+      ]
+    },
+    "q8_subquery_cache": {
+      "sql": "SELECT o.id, (SELECT COUNT(*) FROM customers c WHERE c.country = (CASE o.channel WHEN 'web' THEN 'DE' WHEN 'app' THEN 'FR' ELSE 'US' END)) AS n FROM orders o WHERE o.status = 'disputed'",
+      "look_for": "DEPENDENT SUBQUERY runs per row, but only 1-3 distinct inputs exist, so the subquery cache answers most calls.",
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "PRIMARY",
+          "table": "o",
+          "type": "ref",
+          "key": "idx_status",
+          "rows": 500.0,
+          "r_rows": 500.0,
+          "ratio": 1.0,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": "Using index condition"
+        },
+        {
+          "id": 2,
+          "select_type": "DEPENDENT SUBQUERY",
+          "table": "c",
+          "type": "ref",
+          "key": "idx_country",
+          "rows": 16666.0,
+          "r_rows": 15000.0,
+          "ratio": 0.9000360014400576,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": "Using where; Using index"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          13.657,
+          13.233,
+          13.683,
+          12.673,
+          18.332,
+          12.599,
+          15.5
+        ],
+        "median_ms": 13.657499999681022,
+        "min_ms": 12.598799999977928,
+        "max_ms": 18.331500003114343,
+        "stdev_ms": 2.0469635941721984,
+        "cv": 0.1498783521303318
+      },
+      "r_total_time_ms": [
+        10.61552317
+      ],
+      "subquery_cache": [
+        {
+          "state": null,
+          "r_loops": 500,
+          "r_hit_ratio": 99.8
+        }
+      ]
+    }
+  },
+  "histograms": {
+    "join": [
+      {
+        "state": "no_eits",
+        "categories": 1,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "ref",
+            "key": "idx_category",
+            "rows": 250.0,
+            "r_rows": 250.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 297.0,
+            "r_rows": 300.04,
+            "ratio": 1.0102356902356904,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 0.44,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:ref(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 100.0,
+        "orders_filtered_real": 0.44,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            446.665,
+            452.546,
+            466.955,
+            449.716,
+            445.881,
+            462.014,
+            452.619
+          ],
+          "median_ms": 452.54620000196155,
+          "min_ms": 445.8809999996447,
+          "max_ms": 466.9552000013937,
+          "stdev_ms": 7.8927833488710535,
+          "cv": 0.01744083443599094
+        }
+      },
+      {
+        "state": "no_eits",
+        "categories": 2,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 297.0,
+            "r_rows": 300.27,
+            "ratio": 1.011010101010101,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 0.47,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 100.0,
+        "orders_filtered_real": 0.47,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            952.881,
+            886.618,
+            942.96,
+            909.242,
+            895.51,
+            912.706,
+            938.038
+          ],
+          "median_ms": 912.7060000027996,
+          "min_ms": 886.6183999998611,
+          "max_ms": 952.8807000024244,
+          "stdev_ms": 25.21946642166503,
+          "cv": 0.027631533507600118
+        }
+      },
+      {
+        "state": "no_eits",
+        "categories": 4,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4,5,6)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 1000.0,
+            "r_rows": 1000.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 297.0,
+            "r_rows": 300.21,
+            "ratio": 1.0108080808080808,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 0.48,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 100.0,
+        "orders_filtered_real": 0.48,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            1888.336,
+            1858.405,
+            1834.255,
+            1987.355,
+            2204.013,
+            2085.265,
+            1835.032
+          ],
+          "median_ms": 1888.3356999976968,
+          "min_ms": 1834.2551999994612,
+          "max_ms": 2204.0126000028977,
+          "stdev_ms": 143.0390876888497,
+          "cv": 0.07574875997367637
+        }
+      },
+      {
+        "state": "no_eits",
+        "categories": 8,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (1,2,3,4,5,6,7,8)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 2000.0,
+            "r_rows": 2000.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 297.0,
+            "r_rows": 300.03,
+            "ratio": 1.01020202020202,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 0.48,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 100.0,
+        "orders_filtered_real": 0.48,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            3459.811,
+            3509.454,
+            3482.43,
+            3437.098,
+            3569.475,
+            3783.461,
+            3577.889
+          ],
+          "median_ms": 3509.4539999990957,
+          "min_ms": 3437.097599999106,
+          "max_ms": 3783.460599999671,
+          "stdev_ms": 117.34547535637233,
+          "cv": 0.03343696066579091
+        }
+      },
+      {
+        "state": "eits_no_histogram",
+        "categories": 1,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "ref",
+            "key": "idx_category",
+            "rows": 250.0,
+            "r_rows": 250.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 300.0,
+            "r_rows": 300.04,
+            "ratio": 1.0001333333333333,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 80.07,
+            "r_filtered": 0.44,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:ref(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 80.07,
+        "orders_filtered_real": 0.44,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            437.367,
+            433.729,
+            522.939,
+            441.562,
+            447.816,
+            433.501,
+            436.921
+          ],
+          "median_ms": 437.3666999999841,
+          "min_ms": 433.5014999996929,
+          "max_ms": 522.938800000702,
+          "stdev_ms": 32.30467100286054,
+          "cv": 0.07386175262739872
+        }
+      },
+      {
+        "state": "eits_no_histogram",
+        "categories": 2,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 300.0,
+            "r_rows": 300.27,
+            "ratio": 1.0009,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 80.07,
+            "r_filtered": 0.47,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 80.07,
+        "orders_filtered_real": 0.47,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            861.616,
+            973.809,
+            876.777,
+            899.579,
+            867.818,
+            863.293,
+            852.231
+          ],
+          "median_ms": 867.8182000003289,
+          "min_ms": 852.2305999977107,
+          "max_ms": 973.808700000518,
+          "stdev_ms": 41.94087196142354,
+          "cv": 0.04832909929914773
+        }
+      },
+      {
+        "state": "eits_no_histogram",
+        "categories": 4,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4,5,6)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 1000.0,
+            "r_rows": 1000.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 300.0,
+            "r_rows": 300.21,
+            "ratio": 1.0007,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 80.07,
+            "r_filtered": 0.48,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 80.07,
+        "orders_filtered_real": 0.48,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            1712.437,
+            1728.311,
+            1724.982,
+            1738.287,
+            1733.366,
+            1715.369,
+            1732.032
+          ],
+          "median_ms": 1728.3107999974163,
+          "min_ms": 1712.4371000027168,
+          "max_ms": 1738.287299998774,
+          "stdev_ms": 9.520742939714596,
+          "cv": 0.00550869840061685
+        }
+      },
+      {
+        "state": "eits_no_histogram",
+        "categories": 8,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (1,2,3,4,5,6,7,8)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 2000.0,
+            "r_rows": 2000.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 300.0,
+            "r_rows": 300.03,
+            "ratio": 1.0001,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 80.07,
+            "r_filtered": 0.48,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "orders_filtered_est": 80.07,
+        "orders_filtered_real": 0.48,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            5457.818,
+            3749.392,
+            3761.556,
+            3558.174,
+            3566.421,
+            3443.437,
+            3697.215
+          ],
+          "median_ms": 3697.2153000024264,
+          "min_ms": 3443.4371999996074,
+          "max_ms": 5457.81789999819,
+          "stdev_ms": 700.6801436426078,
+          "cv": 0.1895156453675143
+        }
+      },
+      {
+        "state": "JSON_HB",
+        "categories": 1,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0,
+            "r_rows": 500000.0,
+            "ratio": 1.0,
+            "filtered": 0.58,
+            "r_filtered": 0.5,
+            "extra": "Using where"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0,
+            "r_rows": 3.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "eq_ref",
+            "key": "idx_category",
+            "rows": 1.0,
+            "r_rows": 0.04,
+            "ratio": 0.04,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index"
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(idx_category)",
+        "orders_filtered_est": 0.58,
+        "orders_filtered_real": 0.5,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            208.364,
+            218.097,
+            209.686,
+            219.452,
+            221.048,
+            215.335,
+            215.809
+          ],
+          "median_ms": 215.8092999998189,
+          "min_ms": 208.36359999884735,
+          "max_ms": 221.04810000018915,
+          "stdev_ms": 4.794434382369676,
+          "cv": 0.02221606938335697
+        }
+      },
+      {
+        "state": "JSON_HB",
+        "categories": 2,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0,
+            "r_rows": 500000.0,
+            "ratio": 1.0,
+            "filtered": 0.58,
+            "r_filtered": 0.5,
+            "extra": "Using where"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0,
+            "r_rows": 3.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 10.0,
+            "r_filtered": 9.51,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)",
+        "orders_filtered_est": 0.58,
+        "orders_filtered_real": 0.5,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            212.17,
+            213.457,
+            220.796,
+            214.596,
+            223.049,
+            218.303,
+            229.765
+          ],
+          "median_ms": 218.30340000087745,
+          "min_ms": 212.1698999981163,
+          "max_ms": 229.76489999928162,
+          "stdev_ms": 6.227010444374571,
+          "cv": 0.028524569220403997
+        }
+      },
+      {
+        "state": "JSON_HB",
+        "categories": 4,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4,5,6)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0,
+            "r_rows": 500000.0,
+            "ratio": 1.0,
+            "filtered": 0.58,
+            "r_filtered": 0.5,
+            "extra": "Using where"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0,
+            "r_rows": 3.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 20.0,
+            "r_filtered": 19.25,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)",
+        "orders_filtered_est": 0.58,
+        "orders_filtered_real": 0.5,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            217.898,
+            223.162,
+            240.831,
+            217.662,
+            218.002,
+            242.49,
+            220.171
+          ],
+          "median_ms": 220.1706000014383,
+          "min_ms": 217.66220000063186,
+          "max_ms": 242.48980000265874,
+          "stdev_ms": 11.049752062343655,
+          "cv": 0.05018722782365798
+        }
+      },
+      {
+        "state": "JSON_HB",
+        "categories": 8,
+        "sql": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (1,2,3,4,5,6,7,8)",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0,
+            "r_rows": 500000.0,
+            "ratio": 1.0,
+            "filtered": 0.58,
+            "r_filtered": 0.5,
+            "extra": "Using where"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0,
+            "r_rows": 3.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "p",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 40.0,
+            "r_filtered": 39.07,
+            "extra": "Using where"
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)",
+        "orders_filtered_est": 0.58,
+        "orders_filtered_real": 0.5,
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            218.897,
+            215.269,
+            222.266,
+            240.853,
+            256.866,
+            235.897,
+            234.192
+          ],
+          "median_ms": 234.19160000048578,
+          "min_ms": 215.26860000085435,
+          "max_ms": 256.8661000004795,
+          "stdev_ms": 14.509038351639054,
+          "cv": 0.06195370949089958
+        }
+      }
+    ],
+    "selectivity": [
+      {
+        "state": "no_eits",
+        "predicate": "total >= 1000",
+        "estimated_pct": 100.0,
+        "real_pct": 0.495
+      },
+      {
+        "state": "no_eits",
+        "predicate": "total < 10",
+        "estimated_pct": 100.0,
+        "real_pct": 15.9348
+      },
+      {
+        "state": "no_eits",
+        "predicate": "total BETWEEN 50 AND 60",
+        "estimated_pct": 100.0,
+        "real_pct": 5.0564
+      },
+      {
+        "state": "no_eits",
+        "predicate": "total > 150",
+        "estimated_pct": 100.0,
+        "real_pct": 14.1896
+      },
+      {
+        "state": "eits_no_histogram",
+        "predicate": "total >= 1000",
+        "estimated_pct": 80.07209778,
+        "real_pct": 0.495
+      },
+      {
+        "state": "eits_no_histogram",
+        "predicate": "total < 10",
+        "estimated_pct": 0.100140199,
+        "real_pct": 15.9348
+      },
+      {
+        "state": "eits_no_histogram",
+        "predicate": "total BETWEEN 50 AND 60",
+        "estimated_pct": 0.200280398,
+        "real_pct": 5.0564
+      },
+      {
+        "state": "eits_no_histogram",
+        "predicate": "total > 150",
+        "estimated_pct": 97.09593201,
+        "real_pct": 14.1896
+      },
+      {
+        "state": "SINGLE_PREC_HB",
+        "predicate": "total >= 1000",
+        "estimated_pct": 0.392156869,
+        "real_pct": 0.495
+      },
+      {
+        "state": "SINGLE_PREC_HB",
+        "predicate": "total < 10",
+        "estimated_pct": 31.37254906,
+        "real_pct": 15.9348
+      },
+      {
+        "state": "SINGLE_PREC_HB",
+        "predicate": "total BETWEEN 50 AND 60",
+        "estimated_pct": 10.1960783,
+        "real_pct": 5.0564
+      },
+      {
+        "state": "SINGLE_PREC_HB",
+        "predicate": "total > 150",
+        "estimated_pct": 16.47058868,
+        "real_pct": 14.1896
+      },
+      {
+        "state": "DOUBLE_PREC_HB",
+        "predicate": "total >= 1000",
+        "estimated_pct": 0.78125,
+        "real_pct": 0.495
+      },
+      {
+        "state": "DOUBLE_PREC_HB",
+        "predicate": "total < 10",
+        "estimated_pct": 16.40625,
+        "real_pct": 15.9348
+      },
+      {
+        "state": "DOUBLE_PREC_HB",
+        "predicate": "total BETWEEN 50 AND 60",
+        "estimated_pct": 5.46875,
+        "real_pct": 5.0564
+      },
+      {
+        "state": "DOUBLE_PREC_HB",
+        "predicate": "total > 150",
+        "estimated_pct": 14.0625,
+        "real_pct": 14.1896
+      },
+      {
+        "state": "JSON_HB",
+        "predicate": "total >= 1000",
+        "estimated_pct": 0.581496894,
+        "real_pct": 0.495
+      },
+      {
+        "state": "JSON_HB",
+        "predicate": "total < 10",
+        "estimated_pct": 15.94596004,
+        "real_pct": 15.9348
+      },
+      {
+        "state": "JSON_HB",
+        "predicate": "total BETWEEN 50 AND 60",
+        "estimated_pct": 5.048613071,
+        "real_pct": 5.0564
+      },
+      {
+        "state": "JSON_HB",
+        "predicate": "total > 150",
+        "estimated_pct": 14.19215679,
+        "real_pct": 14.1896
+      }
+    ],
+    "column_stats": {
+      "eits_no_histogram": [
+        {
+          "column_name": "total",
+          "min_value": "b'5.00'",
+          "max_value": "b'4998.00'",
+          "hist_type": null,
+          "hist_size": 0
+        }
+      ],
+      "SINGLE_PREC_HB": [
+        {
+          "column_name": "total",
+          "min_value": "b'5.00'",
+          "max_value": "b'4998.00'",
+          "hist_type": "SINGLE_PREC_HB",
+          "hist_size": 254
+        }
+      ],
+      "DOUBLE_PREC_HB": [
+        {
+          "column_name": "total",
+          "min_value": "b'5.00'",
+          "max_value": "b'4998.00'",
+          "hist_type": "DOUBLE_PREC_HB",
+          "hist_size": 254
+        }
+      ],
+      "JSON_HB": [
+        {
+          "column_name": "total",
+          "min_value": "b'5.00'",
+          "max_value": "b'4998.00'",
+          "hist_type": "JSON_HB",
+          "hist_size": 254
+        }
+      ]
+    }
+  },
+  "costs": {
+    "points": {
+      "2": "2025-12-15 14:00:00",
+      "4": "2025-12-01 00:00:00",
+      "6": "2025-11-16 10:00:00",
+      "8": "2025-11-01 20:00:00",
+      "10": "2025-10-18 06:00:00",
+      "12": "2025-10-03 16:00:00",
+      "14": "2025-09-19 02:00:00",
+      "16": "2025-09-04 12:00:00",
+      "18": "2025-08-20 22:00:00",
+      "20": "2025-08-06 08:00:00",
+      "22": "2025-07-22 18:00:00",
+      "24": "2025-07-08 04:00:00",
+      "26": "2025-06-23 14:00:00",
+      "28": "2025-06-09 00:00:00",
+      "30": "2025-05-25 10:00:00",
+      "32": "2025-05-10 20:00:00",
+      "34": "2025-04-26 06:00:00",
+      "36": "2025-04-11 16:00:00",
+      "38": "2025-03-28 02:00:00",
+      "40": "2025-03-13 12:00:00"
+    },
+    "measured": [
+      {
+        "pct": 2,
+        "range_ms": 21.218100002442952,
+        "full_ms": 157.4479999981122,
+        "range_sd": 1.0061172270354217,
+        "full_sd": 1.8946457263545544
+      },
+      {
+        "pct": 4,
+        "range_ms": 40.92110000055982,
+        "full_ms": 162.64289999890025,
+        "range_sd": 1.6403592897369292,
+        "full_sd": 4.591557406570195
+      },
+      {
+        "pct": 6,
+        "range_ms": 60.66590000045835,
+        "full_ms": 162.41160000208765,
+        "range_sd": 1.8561497309224513,
+        "full_sd": 6.8392057741871435
+      },
+      {
+        "pct": 8,
+        "range_ms": 94.67980000044918,
+        "full_ms": 167.70829999950365,
+        "range_sd": 8.373204768221239,
+        "full_sd": 14.838919883591599
+      },
+      {
+        "pct": 10,
+        "range_ms": 104.49709999738843,
+        "full_ms": 173.82519999955548,
+        "range_sd": 2.702251523928158,
+        "full_sd": 8.81454747355034
+      },
+      {
+        "pct": 12,
+        "range_ms": 121.31829999998445,
+        "full_ms": 162.70999999687774,
+        "range_sd": 3.582021056590349,
+        "full_sd": 3.686526018559237
+      },
+      {
+        "pct": 14,
+        "range_ms": 139.36679999824264,
+        "full_ms": 163.91579999981332,
+        "range_sd": 3.6214970388665595,
+        "full_sd": 4.47899117079893
+      },
+      {
+        "pct": 16,
+        "range_ms": 163.4836000012001,
+        "full_ms": 164.81610000118962,
+        "range_sd": 3.5536801065866515,
+        "full_sd": 5.478979677148235
+      },
+      {
+        "pct": 18,
+        "range_ms": 178.85739999837824,
+        "full_ms": 166.52219999741646,
+        "range_sd": 4.786491581844846,
+        "full_sd": 4.856633224748088
+      },
+      {
+        "pct": 20,
+        "range_ms": 198.91560000178288,
+        "full_ms": 171.0304999978689,
+        "range_sd": 7.798311509861373,
+        "full_sd": 7.362468734350172
+      },
+      {
+        "pct": 22,
+        "range_ms": 221.66899999865564,
+        "full_ms": 176.32080000112182,
+        "range_sd": 4.181607866963092,
+        "full_sd": 25.582895851816318
+      },
+      {
+        "pct": 24,
+        "range_ms": 242.5465999986045,
+        "full_ms": 169.38350000054925,
+        "range_sd": 4.070822932118695,
+        "full_sd": 5.867550221969073
+      },
+      {
+        "pct": 26,
+        "range_ms": 261.4359999970475,
+        "full_ms": 182.03119999816408,
+        "range_sd": 4.6434489242738,
+        "full_sd": 8.790488501759338
+      },
+      {
+        "pct": 28,
+        "range_ms": 281.4591999995173,
+        "full_ms": 190.6225999991875,
+        "range_sd": 18.800030452772223,
+        "full_sd": 28.265913278330466
+      },
+      {
+        "pct": 30,
+        "range_ms": 304.89590000070166,
+        "full_ms": 205.48880000569625,
+        "range_sd": 8.319982472204197,
+        "full_sd": 15.45746924577208
+      },
+      {
+        "pct": 32,
+        "range_ms": 379.0984000006574,
+        "full_ms": 178.60739999741782,
+        "range_sd": 14.226233152253597,
+        "full_sd": 6.209767555115875
+      },
+      {
+        "pct": 34,
+        "range_ms": 355.97560000314843,
+        "full_ms": 181.0683000003337,
+        "range_sd": 24.28794042318381,
+        "full_sd": 8.001727721668766
+      },
+      {
+        "pct": 36,
+        "range_ms": 367.444900002738,
+        "full_ms": 181.95600000035483,
+        "range_sd": 8.818756676984902,
+        "full_sd": 6.4805376498737335
+      },
+      {
+        "pct": 38,
+        "range_ms": 384.40280000213534,
+        "full_ms": 178.3279000010225,
+        "range_sd": 39.33683036024186,
+        "full_sd": 5.23786496364966
+      },
+      {
+        "pct": 40,
+        "range_ms": 397.96319999732077,
+        "full_ms": 180.46899999899324,
+        "range_sd": 5.238868233871213,
+        "full_sd": 3.626520966807976
+      }
+    ],
+    "session": [
+      {
+        "variable": "optimizer_where_cost",
+        "value": 0.01,
+        "switch_pct": 8
+      },
+      {
+        "variable": "optimizer_where_cost",
+        "value": 0.032,
+        "switch_pct": 8
+      },
+      {
+        "variable": "optimizer_where_cost",
+        "value": 0.1,
+        "switch_pct": 12
+      },
+      {
+        "variable": "optimizer_where_cost",
+        "value": 0.5,
+        "switch_pct": 22
+      },
+      {
+        "variable": "optimizer_where_cost",
+        "value": 2.0,
+        "switch_pct": 34
+      },
+      {
+        "variable": "optimizer_scan_setup_cost",
+        "value": 10,
+        "switch_pct": 8
+      },
+      {
+        "variable": "optimizer_scan_setup_cost",
+        "value": 1000,
+        "switch_pct": 8
+      },
+      {
+        "variable": "optimizer_scan_setup_cost",
+        "value": 100000,
+        "switch_pct": 18
+      }
+    ],
+    "engine": [
+      {
+        "variable": "innodb.optimizer_row_lookup_cost",
+        "value": 0.2,
+        "switch_pct": 20
+      },
+      {
+        "variable": "innodb.optimizer_row_lookup_cost",
+        "value": 0.3,
+        "switch_pct": 16
+      },
+      {
+        "variable": "innodb.optimizer_row_lookup_cost",
+        "value": 0.76597,
+        "switch_pct": 8
+      },
+      {
+        "variable": "innodb.optimizer_row_lookup_cost",
+        "value": 1.5,
+        "switch_pct": 6
+      },
+      {
+        "variable": "innodb.optimizer_disk_read_ratio",
+        "value": 0.0,
+        "switch_pct": 8
+      },
+      {
+        "variable": "innodb.optimizer_disk_read_ratio",
+        "value": 0.02,
+        "switch_pct": 8
+      },
+      {
+        "variable": "innodb.optimizer_disk_read_ratio",
+        "value": 0.5,
+        "switch_pct": 8
+      },
+      {
+        "variable": "innodb.optimizer_disk_read_ratio",
+        "value": 1.0,
+        "switch_pct": 8
+      }
+    ],
+    "pitfalls": {
+      "without_flush_tables_switch_pct": 8,
+      "row_lookup_cost_after_set_default": 0.130839,
+      "row_lookup_cost_innodb_original": 0.76597
+    },
+    "measured_crossover_pct": 18,
+    "default_switch_pct": 8,
+    "innodb_costs_at_start": {
+      "OPTIMIZER_ROW_LOOKUP_COST": 0.76597,
+      "OPTIMIZER_KEY_LOOKUP_COST": 0.79112,
+      "OPTIMIZER_ROW_NEXT_FIND_COST": 0.07013,
+      "OPTIMIZER_KEY_NEXT_FIND_COST": 0.099,
+      "OPTIMIZER_DISK_READ_RATIO": 0.02,
+      "OPTIMIZER_ROW_COPY_COST": 0.06087
+    },
+    "calibration": {
+      "pct": 10,
+      "sql": "SELECT SUM(total) FROM orders  WHERE created_at >= '2025-10-18 06:00:00'",
+      "row_lookup_cost": 0.2,
+      "default": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0,
+            "r_rows": 500000.0,
+            "ratio": 1.0,
+            "filtered": 21.21,
+            "r_filtered": 10.0,
+            "extra": "Using where"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            157.853,
+            155.787,
+            158.968,
+            171.414,
+            168.442,
+            161.977,
+            173.714
+          ],
+          "median_ms": 161.97660000034375,
+          "min_ms": 155.7874999998603,
+          "max_ms": 173.7139000033494,
+          "stdev_ms": 7.114567887131904,
+          "cv": 0.043923430218419234
+        }
+      },
+      "calibrated": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "range",
+            "key": "idx_created",
+            "rows": 106044.0,
+            "r_rows": 50001.0,
+            "ratio": 0.4715118252800724,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            101.172,
+            98.4,
+            98.016,
+            98.292,
+            99.049,
+            98.56,
+            98.474
+          ],
+          "median_ms": 98.47409999929368,
+          "min_ms": 98.01620000507683,
+          "max_ms": 101.1718000008841,
+          "stdev_ms": 1.0696618957245874,
+          "cv": 0.010862367828010203
+        }
+      }
+    },
+    "innodb_costs_at_end": {
+      "OPTIMIZER_ROW_LOOKUP_COST": 0.76597,
+      "OPTIMIZER_KEY_LOOKUP_COST": 0.79112,
+      "OPTIMIZER_ROW_NEXT_FIND_COST": 0.07013,
+      "OPTIMIZER_KEY_NEXT_FIND_COST": 0.099,
+      "OPTIMIZER_DISK_READ_RATIO": 0.02,
+      "OPTIMIZER_ROW_COPY_COST": 0.06087
+    }
+  },
+  "wrong_plan": {
+    "sql": "SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+    "alternatives": {
+      "optimizer's choice": {
+        "sql": "SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "index",
+            "key": "idx_created",
+            "rows": 171.0,
+            "r_rows": 485010.0,
+            "ratio": 2836.315789473684,
+            "filtered": 5.82,
+            "r_filtered": 0.0,
+            "extra": "Using where"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            890.047,
+            922.157,
+            975.092,
+            935.697,
+            877.44,
+            919.426,
+            892.352
+          ],
+          "median_ms": 919.4258999996237,
+          "min_ms": 877.440199998091,
+          "max_ms": 975.0920999940718,
+          "stdev_ms": 33.289368867198206,
+          "cv": 0.036206690356680005
+        }
+      },
+      "FORCE INDEX (idx_status)": {
+        "sql": "SELECT id, customer_id, total FROM orders FORCE INDEX (idx_status) WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 29114.0,
+            "r_rows": 10.0,
+            "ratio": 0.00034347736484165696,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition; Using where; Using filesort"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            37.649,
+            38.255,
+            35.615,
+            35.698,
+            33.949,
+            34.409,
+            38.655
+          ],
+          "median_ms": 35.69759999663802,
+          "min_ms": 33.949299999221694,
+          "max_ms": 38.655199998174794,
+          "stdev_ms": 1.8763082903384103,
+          "cv": 0.05256118872179418
+        }
+      },
+      "IGNORE INDEX FOR ORDER BY (idx_created)": {
+        "sql": "SELECT id, customer_id, total FROM orders IGNORE INDEX FOR ORDER BY (idx_created) WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 29114.0,
+            "r_rows": 10.0,
+            "ratio": 0.00034347736484165696,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition; Using where; Using filesort"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            34.906,
+            34.364,
+            36.6,
+            35.291,
+            34.465,
+            34.896,
+            34.565
+          ],
+          "median_ms": 34.89619999891147,
+          "min_ms": 34.36379999766359,
+          "max_ms": 36.600300001737196,
+          "stdev_ms": 0.7686923336522392,
+          "cv": 0.022027966760742354
+        }
+      }
+    },
+    "best_alternative": "IGNORE INDEX FOR ORDER BY (idx_created)",
+    "slowdown": 26.3474504395408,
+    "is_wrong": true,
+    "trace_index_ordering": [
+      {
+        "clause": "ORDER BY",
+        "table": "orders",
+        "rows_estimation": 29114,
+        "filesort_cost": 0.581388658,
+        "read_cost": 30.99303634,
+        "filesort_type": "priority_queue with row lookup",
+        "fanout": 1,
+        "possible_keys": [
+          {
+            "index": "PRIMARY",
+            "can_resolve_order": false,
+            "cause": "not usable index for the query"
+          },
+          {
+            "index": "idx_customer",
+            "can_resolve_order": false,
+            "cause": "not usable index for the query"
+          },
+          {
+            "index": "idx_status",
+            "can_resolve_order": false,
+            "cause": "not usable index for the query"
+          },
+          {
+            "index": "idx_channel",
+            "can_resolve_order": false,
+            "cause": "not usable index for the query"
+          },
+          {
+            "index": "idx_created",
+            "can_resolve_order": true,
+            "direction": 1,
+            "rows_to_examine": 171,
+            "range_scan": false,
+            "scan_cost": 0.31160736,
+            "chosen": true
+          }
+        ]
+      }
+    ],
+    "pending_rows": 14850,
+    "first_pending_id": 485001,
+    "with_composite_index": {
+      "plan": [
+        {
+          "id": 1,
+          "select_type": "SIMPLE",
+          "table": "orders",
+          "type": "ref",
+          "key": "idx_status_created",
+          "rows": 29114.0,
+          "r_rows": 10.0,
+          "ratio": 0.00034347736484165696,
+          "filtered": 100.0,
+          "r_filtered": 100.0,
+          "extra": "Using where"
+        }
+      ],
+      "timing": {
+        "runs": 7,
+        "times_ms": [
+          0.62,
+          0.727,
+          0.677,
+          0.586,
+          0.647,
+          0.667,
+          0.603
+        ],
+        "median_ms": 0.6472000022768043,
+        "min_ms": 0.586200003453996,
+        "max_ms": 0.726799997210037,
+        "stdev_ms": 0.04839007558418907,
+        "cv": 0.07476834890907938
+      }
+    }
+  },
+  "context_recorder": {
+    "wrong_plan": {
+      "query": "SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10",
+      "plan_main": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "index",
+            "key": "idx_created",
+            "rows": 171.0
+          }
+        ],
+        "shape": "orders:index(idx_created)",
+        "warnings": []
+      },
+      "context": {
+        "bytes": 77342,
+        "create_table": 1,
+        "table_stats_rows": 1,
+        "column_stats_rows": 6,
+        "index_stats_rows": 9,
+        "set_global": 48,
+        "records_in_range_ranges": 1,
+        "version_line": "13.1.2-MariaDB"
+      },
+      "plan_replay": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "index",
+            "key": "idx_created",
+            "rows": 171.0
+          }
+        ],
+        "shape": "orders:index(idx_created)"
+      },
+      "replay_server_rows": 0,
+      "plan_replay_server_without_context": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 1.0
+          }
+        ],
+        "shape": "orders:ref(idx_status)",
+        "warnings": []
+      },
+      "same_plan": true
+    },
+    "three_table_join": {
+      "query": "SELECT COUNT(*), SUM(i.qty) FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id WHERE o.total >= 1000 AND p.category IN (3,4)",
+      "plan_main": {
+        "plan": [
+          {
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0
+          },
+          {
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0
+          },
+          {
+            "table": "p",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)",
+        "warnings": []
+      },
+      "context": {
+        "bytes": 148962,
+        "create_table": 3,
+        "table_stats_rows": 3,
+        "column_stats_rows": 13,
+        "index_stats_rows": 17,
+        "set_global": 48,
+        "records_in_range_ranges": 1,
+        "version_line": "13.1.2-MariaDB"
+      },
+      "plan_replay": {
+        "plan": [
+          {
+            "table": "o",
+            "type": "ALL",
+            "key": null,
+            "rows": 500000.0
+          },
+          {
+            "table": "i",
+            "type": "ref",
+            "key": "idx_order",
+            "rows": 3.0
+          },
+          {
+            "table": "p",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0
+          }
+        ],
+        "shape": "o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)"
+      },
+      "replay_server_rows": 0,
+      "plan_replay_server_without_context": {
+        "plan": [
+          {
+            "table": "p",
+            "type": "range",
+            "key": "idx_category",
+            "rows": 1.0
+          },
+          {
+            "table": "i",
+            "type": "ref",
+            "key": "idx_product",
+            "rows": 300.0
+          },
+          {
+            "table": "o",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0
+          }
+        ],
+        "shape": "p:range(idx_category) > i:ref(idx_product) > o:eq_ref(PRIMARY)",
+        "warnings": []
+      },
+      "same_plan": true
+    },
+    "limits": {
+      "replay_server_row_lookup_cost_before": 0.5,
+      "same_query": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "index",
+            "key": "idx_created",
+            "rows": 171.0
+          }
+        ],
+        "shape": "orders:index(idx_created)",
+        "warnings": []
+      },
+      "other_literal": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 1.0
+          }
+        ],
+        "shape": "orders:ref(idx_status)",
+        "warnings": [
+          "Failed to match the stats from replay context with the optimizer stats: given ranges [(shipped) <= (status) <= (shipped), ] doesn't exist in the list of ranges for table name shop.orders, and index name idx_status",
+          "Failed to match the stats from replay context with the optimizer stats: shop.orders with key_number 4, records 500000, eq_ref 0 doesn't exist in cost_for_index_read_calls"
+        ]
+      },
+      "other_query": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "range",
+            "key": "idx_created",
+            "rows": 1.0
+          }
+        ],
+        "shape": "orders:range(idx_created)",
+        "warnings": [
+          "Failed to match the stats from replay context with the optimizer stats: shop.orders.idx_created doesn't exist in the list of range contexts"
+        ]
+      },
+      "what_if_new_index": {
+        "plan": [
+          {
+            "table": "orders",
+            "type": "ref",
+            "key": "idx_status_created",
+            "rows": 1.0
+          }
+        ],
+        "shape": "orders:ref(idx_status_created)",
+        "warnings": [
+          "Failed to match the stats from replay context with the optimizer stats: shop.orders.idx_status_created doesn't exist in the list of index contexts",
+          "Failed to match the stats from replay context with the optimizer stats: shop.orders.idx_status_created doesn't exist in the list of range contexts"
+        ]
+      },
+      "what_if_index_sql": "ALTER TABLE orders ADD INDEX idx_status_created (status, created_at)",
+      "replay_server_row_lookup_cost_after": 0.76597
+    }
+  },
+  "features": [
+    {
+      "feature": "table_elimination",
+      "sql": "SELECT o.id, o.total FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE o.status = 'disputed'",
+      "on": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            5.441,
+            4.786,
+            4.897,
+            4.79,
+            4.832,
+            4.641,
+            5.59
+          ],
+          "median_ms": 4.831700003705919,
+          "min_ms": 4.641200001060497,
+          "max_ms": 5.589600004896056,
+          "stdev_ms": 0.3650397467334336,
+          "cv": 0.0755509958096421
+        },
+        "subquery_cache": []
+      },
+      "off": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "c",
+            "type": "eq_ref",
+            "key": "PRIMARY",
+            "rows": 1.0,
+            "r_rows": 1.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": ""
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            6.123,
+            6.845,
+            6.405,
+            7.061,
+            6.215,
+            6.201,
+            7.541
+          ],
+          "median_ms": 6.405499996617436,
+          "min_ms": 6.1234000022523105,
+          "max_ms": 7.5409999990370125,
+          "stdev_ms": 0.5362896704754598,
+          "cv": 0.08372331133536168
+        },
+        "subquery_cache": []
+      }
+    },
+    {
+      "feature": "subquery_cache",
+      "sql": "SELECT o.id, (SELECT COUNT(*) FROM customers c WHERE c.country = (CASE o.channel WHEN 'web' THEN 'DE' WHEN 'app' THEN 'FR' ELSE 'US' END)) AS n FROM orders o WHERE o.status = 'disputed'",
+      "on": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "PRIMARY",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          },
+          {
+            "id": 2,
+            "select_type": "DEPENDENT SUBQUERY",
+            "table": "c",
+            "type": "ref",
+            "key": "idx_country",
+            "rows": 16666.0,
+            "r_rows": 15000.0,
+            "ratio": 0.9000360014400576,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            12.913,
+            12.799,
+            13.099,
+            14.817,
+            13.125,
+            12.878,
+            12.948
+          ],
+          "median_ms": 12.948399999004323,
+          "min_ms": 12.79929999873275,
+          "max_ms": 14.817299997957889,
+          "stdev_ms": 0.7115004673216179,
+          "cv": 0.05494891008744936
+        },
+        "subquery_cache": [
+          {
+            "state": null,
+            "r_loops": 500,
+            "r_hit_ratio": 99.8
+          }
+        ]
+      },
+      "off": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "PRIMARY",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          },
+          {
+            "id": 2,
+            "select_type": "DEPENDENT SUBQUERY",
+            "table": "c",
+            "type": "ref",
+            "key": "idx_country",
+            "rows": 16666.0,
+            "r_rows": 15000.0,
+            "ratio": 0.9000360014400576,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using index"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            4298.922,
+            4090.321,
+            4048.511,
+            4023.796,
+            4017.189,
+            4058.911,
+            3960.787
+          ],
+          "median_ms": 4048.510799999349,
+          "min_ms": 3960.78739999939,
+          "max_ms": 4298.922399997537,
+          "stdev_ms": 108.2005827470634,
+          "cv": 0.026726020527617415
+        },
+        "subquery_cache": []
+      }
+    },
+    {
+      "feature": "index_condition_pushdown",
+      "sql": "SELECT SUM(total) FROM orders FORCE INDEX (idx_created) WHERE created_at >= '2025-10-01' AND MINUTE(created_at) = 0",
+      "on": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "range",
+            "key": "idx_created",
+            "rows": 126736.0,
+            "r_rows": 1237.0,
+            "ratio": 0.009760446913268528,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            15.9,
+            15.863,
+            16.285,
+            16.147,
+            16.781,
+            16.042,
+            16.067
+          ],
+          "median_ms": 16.067299999122042,
+          "min_ms": 15.863400003581773,
+          "max_ms": 16.781099999207072,
+          "stdev_ms": 0.3107840899476574,
+          "cv": 0.0193426456196523
+        },
+        "subquery_cache": []
+      },
+      "off": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "orders",
+            "type": "range",
+            "key": "idx_created",
+            "rows": 126736.0,
+            "r_rows": 61829.0,
+            "ratio": 0.48785664688801916,
+            "filtered": 100.0,
+            "r_filtered": 2.0,
+            "extra": "Using where"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            117.174,
+            115.276,
+            112.968,
+            115.754,
+            116.292,
+            116.995,
+            114.34
+          ],
+          "median_ms": 115.75389999779873,
+          "min_ms": 112.96849999780534,
+          "max_ms": 117.17370000405936,
+          "stdev_ms": 1.5010088940797572,
+          "cv": 0.012967242521490003
+        },
+        "subquery_cache": []
+      }
+    },
+    {
+      "feature": "hash_join",
+      "sql": "SELECT COUNT(*) FROM orders o JOIN customers c ON c.segment = o.channel WHERE o.status = 'disputed'",
+      "on": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "c",
+            "type": "hash_ALL",
+            "key": "#hash#$hj",
+            "rows": 100000.0,
+            "r_rows": 100000.0,
+            "ratio": 1.0,
+            "filtered": 33.33,
+            "r_filtered": 100.0,
+            "extra": "Using where; Using join buffer (flat, BNLH join)"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            48.176,
+            49.868,
+            47.415,
+            47.48,
+            48.629,
+            50.076,
+            50.417
+          ],
+          "median_ms": 48.62929999944754,
+          "min_ms": 47.41539999668021,
+          "max_ms": 50.41650000202935,
+          "stdev_ms": 1.2536451805296234,
+          "cv": 0.025779626285878383
+        },
+        "subquery_cache": []
+      },
+      "off": {
+        "plan": [
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "o",
+            "type": "ref",
+            "key": "idx_status",
+            "rows": 500.0,
+            "r_rows": 500.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 100.0,
+            "extra": "Using index condition"
+          },
+          {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "c",
+            "type": "ALL",
+            "key": null,
+            "rows": 100000.0,
+            "r_rows": 100000.0,
+            "ratio": 1.0,
+            "filtered": 100.0,
+            "r_filtered": 0.0,
+            "extra": "Using where; Using join buffer (flat, BNL join)"
+          }
+        ],
+        "timing": {
+          "runs": 7,
+          "times_ms": [
+            4878.097,
+            5066.441,
+            4979.476,
+            4917.781,
+            4891.367,
+            4817.633,
+            4833.859
+          ],
+          "median_ms": 4891.367399999581,
+          "min_ms": 4817.63260000298,
+          "max_ms": 5066.440599999623,
+          "stdev_ms": 86.6262062147283,
+          "cv": 0.01771001830995883
+        },
+        "subquery_cache": []
+      }
+    }
+  ]
+}

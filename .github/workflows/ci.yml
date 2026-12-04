@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:13.1.2
+        env:
+          MARIADB_ROOT_PASSWORD: ci_only_password
+        ports: ["33306:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+      replay:
+        image: mariadb:13.1.2
+        env:
+          MARIADB_ROOT_PASSWORD: ci_only_password
+        ports: ["33307:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      MARIADB_ROOT_PASSWORD: ci_only_password
+      DB_PORT: "33306"
+      DB_REPLAY_PORT: "33307"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: load data
+        run: python load_data.py
+      - name: tests (pure, report consistency and database)
+        run: python -m pytest -v
+      - name: smoke run of every experiment (3 repeats, results not committed)
+        run: python run_all.py --repeats 3 --machine ci
+      - name: report builds from the CI results
+        run: |
+          cp README.md /tmp/README.md
+          python make_report.py --machine ci
+          cp /tmp/README.md README.md
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-results
+          path: |
+            results/ci/
+            docs/charts/

@@ -1,35 +1,38 @@
+# Two MariaDB 13.1.2 servers:
+#   db      port 33306  holds the shop data, all experiments run here
+#   replay  port 33307  stays EMPTY; the Optimizer Context Recorder replays plans here
+# Start with:  docker compose up -d --wait
 services:
   db:
-    image: mariadb:13.1
+    image: mariadb:13.1.2
     container_name: optworkbench-main
+    command: ["--innodb-buffer-pool-size=1G"]   # the whole data set (~185 MB) fits in memory
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env}
-      MARIADB_DATABASE: shop
     ports:
       - "127.0.0.1:${DB_PORT:-33306}:3306"
     volumes:
       - main_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   replay:
-    image: mariadb:13.1
+    image: mariadb:13.1.2
     container_name: optworkbench-replay
     environment:
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD:?copy .env.example to .env}
-      MARIADB_DATABASE: shop
     ports:
       - "127.0.0.1:${DB_REPLAY_PORT:-33307}:3306"
     volumes:
       - replay_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
 volumes:
   main_data:

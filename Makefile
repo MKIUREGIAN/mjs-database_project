@@ -1,21 +1,22 @@
-.PHONY: setup ingest query eval test clean
+# Shortcuts. Every target is one command you can also type by hand.
+.PHONY: up load test run report all down
 
-setup:
-	python -m pip install --upgrade pip
-	python -m pip install -r requirements.txt
-	python -m src.ingest --setup
+up:        ## start both MariaDB servers
+	docker compose up -d --wait
 
-ingest:
-	python -m src.ingest --limit 300
+load:      ## create the shop database and load ~2.1M rows
+	python load_data.py
 
-query:
-	python -m src.cli query "$(QUESTION)" --k 10
-
-eval:
-	python eval/run_eval.py --k 10 --runs 5
-
-test:
+test:      ## unit tests (database tests are skipped if no server runs)
 	python -m pytest -q
 
-clean:
-	find . -type d -name __pycache__ -exec rm -rf {} +
+run:       ## all six experiments -> results/$(MACHINE)/results.json
+	python run_all.py --machine $(or $(MACHINE),my-machine)
+
+report:    ## tables, charts and README block from the results
+	python make_report.py --machine $(or $(MACHINE),my-machine)
+
+all: up load test run report
+
+down:      ## stop the servers (data volumes are kept)
+	docker compose down

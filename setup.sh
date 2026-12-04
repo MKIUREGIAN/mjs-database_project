@@ -1,31 +1,29 @@
+#!/usr/bin/env bash
+# One command from a fresh clone to results (Linux / macOS / WSL with Docker):
+#     ./setup.sh            start servers, install, load data, run tests
+#     ./setup.sh --run      ... and also run all experiments + rebuild the report (~10 min)
 set -e
+cd "$(dirname "$0")"
 
-echo "Starting MariaDB container..."
+[ -f .env ] || { cp .env.example .env; echo "created .env from .env.example (edit the password if you like)"; }
+
+echo "== starting two MariaDB 13.1.2 servers (main :33306, empty replay :33307)"
 docker compose up -d --wait
 
-echo "Waiting for MariaDB to be ready..."
-until docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" -e "SELECT 1;" > /dev/null 2>&1; do
-  sleep 2
-done
+echo "== Python environment"
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -q -r requirements-dev.txt
 
-echo "Loading schema and seed..."
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/schema.sql
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/seed.sql
+echo "== loading the shop data (about 30 s)"
+python load_data.py
 
-echo "Running query experiments..."
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/queries.sql
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/bad-plan.sql
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/histograms.sql
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/costs.sql
-docker compose exec -T mariadb mariadb -u root -p"${DB_ROOT_PASSWORD:-rootpass}" optworkbench < sql/context-recorder.sql
+echo "== tests"
+python -m pytest -q
 
-echo "Running benchmarks..."
-python scripts/run_benchmarks.py
-
-echo "Running plan comparison..."
-python scripts/compare_plans.py
-
-echo "Running tests..."
-python -m pytest tests/ -v
-
-echo "Setup complete."
+if [ "$1" = "--run" ]; then
+  echo "== experiments"
+  python run_all.py --machine "${MACHINE:-my-machine}"
+  python make_report.py --machine "${MACHINE:-my-machine}"
+fi
+echo "done. Next: open examples/01-explain-basics.sql, or run: python run_all.py"

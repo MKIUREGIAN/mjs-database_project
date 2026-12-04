@@ -1,3 +1,6 @@
+"""Connection settings. Values come from the environment or from a .env file
+in the repository root (copy .env.example to .env). Nothing secret is stored
+in the code itself."""
 import os
 from pathlib import Path
 
@@ -29,7 +32,7 @@ def password():
     return pw
 
 
-MAIN_PORT = int(get("DB_PORT", "33306"))      # server with the data
-REPLAY_PORT = int(get("DB_REPLAY_PORT", "33307"))  # second, empty server for the context recorder
 HOST = get("DB_HOST", "127.0.0.1")
+MAIN_PORT = int(get("DB_PORT", "33306"))           # server that holds the data
+REPLAY_PORT = int(get("DB_REPLAY_PORT", "33307"))  # second, EMPTY server for the context recorder
 DATABASE = "shop"

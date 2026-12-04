@@ -2,7 +2,7 @@
 .venv/
 __pycache__/
 *.pyc
-results/*.local.json
-results/benchmarks.json.bak
+.pytest_cache/
 *.log
 .DS_Store
+context.sql

@@ -1,2 +1,2 @@
-mysql-connector-python==8.4.0
-pytest==8.2.0
+PyMySQL==1.2.4
+matplotlib==3.11.2
