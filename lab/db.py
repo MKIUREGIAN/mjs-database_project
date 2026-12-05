@@ -1,4 +1,3 @@
-"""Small helpers around PyMySQL so the rest of the code stays short."""
 import re
 
 import pymysql
