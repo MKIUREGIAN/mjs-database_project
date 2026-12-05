@@ -1,10 +1,8 @@
-"""Repeated timing. Every number in the README is a median of several runs,
-reported together with min, max and standard deviation."""
 import statistics
 import time
 
-REPEATS = 7   # timed runs per query
-WARMUP = 2    # untimed runs first, so the buffer pool is warm and every run sees the same cache state
+REPEATS = 7
+WARMUP = 2
 
 
 def summarize(times):
