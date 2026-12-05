@@ -1,11 +1,3 @@
-"""Turns results.json into Markdown. Used by make_report.py.
-
-readme_block()  -> the short results section that is pasted into README.md
-full_report()   -> docs/RESULTS.md, every number of every experiment
-
-Every number in the README comes from here, so the README cannot disagree
-with the JSON (tests/test_report.py checks that).
-"""
 import json
 import os
 
@@ -49,8 +41,6 @@ def table(header, rows):
     out += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
     return "\n".join(out)
 
-
-# ------------------------------------------------------------ small summaries
 def histogram_summary(r):
     rows = {}
     for j in r["histograms"]["join"]:
@@ -72,7 +62,6 @@ def wrong_plan_summary(r):
 
 
 def repeat_rows(r, r2):
-    """Experiment 1 medians from two complete, independent runs (server restarted in between)."""
     rows = []
     for name, q in r["plan_vs_actual"].items():
         a, b = q["timing"]["median_ms"], r2["plan_vs_actual"][name]["timing"]["median_ms"]
@@ -82,16 +71,12 @@ def repeat_rows(r, r2):
 
 
 def repeat_conclusions(r, r2):
-    """The headline numbers of both runs next to each other."""
     return table(["experiment", "run 1", "run 2"],
                  [["wrong plan slowdown", f"{r['wrong_plan']['slowdown']:.1f}x", f"{r2['wrong_plan']['slowdown']:.1f}x"],
                   ["cost: measured crossover %", r["costs"]["measured_crossover_pct"], r2["costs"]["measured_crossover_pct"]],
                   ["cost: optimizer switch %", r["costs"]["default_switch_pct"], r2["costs"]["default_switch_pct"]],
                   ["replay gives same plan", r["context_recorder"]["wrong_plan"]["same_plan"],
                    r2["context_recorder"]["wrong_plan"]["same_plan"]]])
-
-
-# ------------------------------------------------------------ README block
 def readme_block(r, r2=None):
     m = r["meta"]
     L = [START, "",
@@ -100,7 +85,6 @@ def readme_block(r, r2=None):
          f"Every time is the **median of {m['repeats']} runs** after warm-up runs, ± one standard deviation, "
          f"in milliseconds. Raw numbers: [`results/`](results/), all tables: [docs/RESULTS.md](docs/RESULTS.md).", ""]
 
-    # 1
     L += ["**1. EXPLAIN against ANALYZE.** `rows` is the optimizer's estimate, `r_rows` what ANALYZE counted "
           "(first table of each plan).", ""]
     rows = []
@@ -110,7 +94,6 @@ def readme_block(r, r2=None):
                      timing_cell(q["timing"])])
     L += [table(["query", "first table: access (index)", "rows (est.)", "r_rows (real)", "time ms"], rows), ""]
 
-    # 2
     hs = histogram_summary(r)
     L += ["**2. Histograms change the join order.** Query `q4`-style join, `orders.total >= 1000` "
           "(0.5% of orders, column not indexed) and N product categories.", ""]
@@ -128,7 +111,6 @@ def readme_block(r, r2=None):
     L += ["Estimated share of `orders` rows (%) for one predicate, by statistics type:", "",
           table(["predicate", "real", "no stats", "min/max only", "SINGLE_PREC", "DOUBLE_PREC", "JSON_HB"], rows), ""]
 
-    # 3
     c = r["costs"]
     cal = c["calibration"]
     L += ["**3. Cost settings move the range-scan/full-scan switch.** `SELECT SUM(total) FROM orders WHERE created_at >= ?`, "
@@ -142,7 +124,6 @@ def readme_block(r, r2=None):
           f"`{cal['default']['plan'][0]['type']}` {timing_cell(cal['default']['timing'])} ms to "
           f"`{cal['calibrated']['plan'][0]['type']}` {timing_cell(cal['calibrated']['timing'])} ms.", ""]
 
-    # 4
     w = wrong_plan_summary(r)
     L += [f"**4. A query the optimizer gets wrong.** `{r['wrong_plan']['sql']}`", "",
           table(["plan", "rows to read (est.)", "rows read (real)", "time ms"],
@@ -155,7 +136,6 @@ def readme_block(r, r2=None):
           "", f"The optimizer's plan is **{w['slowdown']:.1f}x slower** than the best alternative "
               f"(our threshold for \"wrong\" is 1.5x).", ""]
 
-    # 5
     cr = r["context_recorder"]
     L += ["**5. Optimizer Context Recorder.** Recorded on the main server, replayed on a second, empty server.", ""]
     rows = []
@@ -167,7 +147,6 @@ def readme_block(r, r2=None):
     L += [table(["query", "context bytes", "plan on main server", "replayed on empty server", "rows there",
                  "empty server, no context"], rows), ""]
 
-    # 6
     L += ["**6. Features under the hood, switched off one at a time.**", ""]
     rows = []
     for f in r["features"]:
@@ -175,7 +154,6 @@ def readme_block(r, r2=None):
                      f"{f['off']['timing']['median_ms'] / f['on']['timing']['median_ms']:.1f}x"])
     L += [table(["feature", "on (ms)", "off (ms)", "off / on"], rows), ""]
 
-    # repeat run, if there is one
     if r2:
         rr = repeat_rows(r, r2)
         same = sum(row[-1] == "yes" for row in rr)
@@ -198,8 +176,6 @@ def readme_block_in(readme_text):
     a, b = readme_text.index(START), readme_text.index(END) + len(END)
     return readme_text[a:b]
 
-
-# ------------------------------------------------------------ docs/RESULTS.md
 def full_report(r, r2=None):
     m = r["meta"]
     L = ["# Full results", "",
