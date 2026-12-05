@@ -52,9 +52,6 @@ HISTOGRAM_JOIN = ("SELECT COUNT(*), SUM(i.qty) FROM order_items i "
                   "JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id "
                   "WHERE o.total >= 1000 AND p.category IN ({cats})")
 HISTOGRAM_CATEGORY_SETS = ["3", "3,4", "3,4,5,6", "1,2,3,4,5,6,7,8"]
-
-# Single-table predicates on the non-indexed column, used to compare estimate accuracy
-# of the histogram types. EXPLAIN 'filtered' = the optimizer's selectivity guess.
 SELECTIVITY_PREDICATES = [
     "total >= 1000",
     "total < 10",
