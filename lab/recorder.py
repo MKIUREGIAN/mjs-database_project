@@ -24,7 +24,6 @@ from .plans import plan_shape
 
 
 def record(conn, sql):
-    """EXPLAIN the query with recording on; return the replay script (str)."""
     execute(conn, "SET SESSION optimizer_record_context = ON")
     execute(conn, "EXPLAIN " + sql)
     rows = rows_as_dicts(conn, "SELECT query, context FROM information_schema.optimizer_context")
@@ -36,7 +35,6 @@ def record(conn, sql):
 
 
 def describe_context(ctx):
-    """Count what is inside a replay script, so the README can show it."""
     return {"bytes": len(ctx),
             "create_table": len(re.findall(r"CREATE TABLE", ctx)),
             "table_stats_rows": len(re.findall(r"REPLACE INTO mysql\.table_stats", ctx)),
@@ -48,7 +46,6 @@ def describe_context(ctx):
 
 
 def run_script(conn, script):
-    """Run a multi-statement script; return the result sets that look like EXPLAIN output."""
     cur = conn.cursor()
     cur.execute(script)
     explains = []
@@ -81,7 +78,6 @@ def fresh_replay_server():
 
 
 def capture_and_replay(sql):
-    """Record on the main server, replay on the empty one, compare the plans."""
     result = {"query": sql}
     try:
         main = connect()
@@ -108,7 +104,6 @@ def capture_and_replay(sql):
 
 
 def limits(sql, other_literal_sql, other_query_sql, what_if_index):
-    """Where does replay stop being useful? Load the context once, then ask other questions."""
     out = {}
     try:
         main = connect()
