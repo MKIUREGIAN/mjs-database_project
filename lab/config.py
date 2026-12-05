@@ -33,6 +33,6 @@ def password():
 
 
 HOST = get("DB_HOST", "127.0.0.1")
-MAIN_PORT = int(get("DB_PORT", "33306"))           # server that holds the data
-REPLAY_PORT = int(get("DB_REPLAY_PORT", "33307"))  # second, EMPTY server for the context recorder
+MAIN_PORT = int(get("DB_PORT", "33306"))
+REPLAY_PORT = int(get("DB_REPLAY_PORT", "33307"))
 DATABASE = "shop"
