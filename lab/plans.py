@@ -51,7 +51,6 @@ def compare(conn, sql, args=None):
 
 
 def plan_shape(plan):
-    """Short text form of a plan, e.g. 'o:ALL > i:ref(idx_order) > p:eq_ref(PRIMARY)'."""
     parts = []
     for p in plan:
         key = f"({p['key']})" if p.get("key") else ""
@@ -60,7 +59,6 @@ def plan_shape(plan):
 
 
 def find_key(obj, key):
-    """Return every value stored under `key` anywhere in a nested JSON document."""
     found = []
     if isinstance(obj, dict):
         for k, v in obj.items():
