@@ -19,8 +19,6 @@ from .timing import time_query
 
 SLOWER_FACTOR = 1.5   # "wrong" = the optimizer's plan is at least 1.5x slower than the best alternative
 
-
-# ---------------------------------------------------------------- 1
 def plan_vs_actual(conn, repeats):
     out = {}
     for name, q in QUERIES.items():
@@ -36,18 +34,15 @@ def plan_vs_actual(conn, repeats):
         print(f"  {name}: {plan_shape(entry['plan'])}  median {entry['timing']['median_ms']:.1f} ms")
     return out
 
-
-# ---------------------------------------------------------------- 2
 def _set_stats_state(conn, state):
     """Put orders into one of three statistics states."""
     if state == "no_eits":
-        # The optimizer ignores mysql.column_stats and only has InnoDB's index statistics.
         execute(conn, "SET SESSION use_stat_tables = 'NEVER'")
         return
     execute(conn, "SET SESSION use_stat_tables = 'PREFERABLY_FOR_QUERIES'")
     execute(conn, "SET SESSION optimizer_use_condition_selectivity = 4")
     if state == "eits_no_histogram":
-        execute(conn, "SET SESSION histogram_size = 0")        # min/max/nulls/avg_frequency only
+        execute(conn, "SET SESSION histogram_size = 0")
     else:
         execute(conn, "SET SESSION histogram_size = 254")
         execute(conn, f"SET SESSION histogram_type = '{state}'")
@@ -69,8 +64,6 @@ def histogram_effect(conn, repeats):
                                 "orders_filtered_est": orders_row["filtered"],
                                 "orders_filtered_real": orders_row["r_filtered"], "timing": t})
             print(f"  {state:18} {len(cats.split(',')):>2} categories: {plan_shape(plan)}  {t['median_ms']:.0f} ms")
-
-    # How good is each histogram type at guessing the share of rows for one predicate?
     for state in ["no_eits", "eits_no_histogram", "SINGLE_PREC_HB", "DOUBLE_PREC_HB", "JSON_HB"]:
         _set_stats_state(conn, state)
         if state not in ("no_eits",):
@@ -84,7 +77,7 @@ def histogram_effect(conn, repeats):
             out["selectivity"].append({"state": state, "predicate": pred,
                                        "estimated_pct": est, "real_pct": real})
 
-    _set_stats_state(conn, "JSON_HB")   # leave the recommended state behind
+    _set_stats_state(conn, "JSON_HB")
     return out
 
 
@@ -93,8 +86,6 @@ def compare_filtered(conn, pred):
     doc = explain_json(conn, f"SELECT * FROM orders WHERE {pred}")   # pred is one of our fixed predicates
     return float(find_key(doc, "filtered")[0])
 
-
-# ---------------------------------------------------------------- 3
 ENGINE_COST_COLUMNS = ["OPTIMIZER_ROW_LOOKUP_COST", "OPTIMIZER_KEY_LOOKUP_COST",
                        "OPTIMIZER_ROW_NEXT_FIND_COST", "OPTIMIZER_KEY_NEXT_FIND_COST",
                        "OPTIMIZER_DISK_READ_RATIO", "OPTIMIZER_ROW_COPY_COST"]
@@ -106,20 +97,17 @@ def innodb_costs(conn):
 
 
 def restore_innodb_costs(conn, saved):
-    # NOT "= DEFAULT": that gives the generic default, not InnoDB's own value (see README, finding 6).
     for col, val in saved.items():
         execute(conn, f"SET GLOBAL innodb.{col.lower()} = {val}")
     execute(conn, "FLUSH TABLES")
 
 
 def range_points(conn):
-    """created_at value so that created_at >= value matches the newest pct% of orders."""
     return {pct: str(scalar(conn, "SELECT created_at FROM orders WHERE id = %s", (500000 - pct * 5000,)))
             for pct in RANGE_PCTS}
 
 
 def switch_point(conn, points):
-    """Smallest pct at which the optimizer stops using idx_created and scans the table."""
     for pct, since in points.items():
         row = rows_as_dicts(conn, "EXPLAIN " + RANGE_SCAN.format(hint=""), (since,))[0]
         if row["type"] == "ALL":
@@ -141,7 +129,6 @@ def cost_effect(conn, repeats):
     out["default_switch_pct"] = switch_point(conn, points)
     print(f"  measured crossover {out['measured_crossover_pct']}%, optimizer switches at {out['default_switch_pct']}%")
 
-    # b) session variables: SET SESSION is enough
     for var, values in [("optimizer_where_cost", [0.01, 0.032, 0.1, 0.5, 2.0]),
                         ("optimizer_scan_setup_cost", [10, 1000, 100000])]:
         for v in values:
@@ -149,7 +136,6 @@ def cost_effect(conn, repeats):
             out["session"].append({"variable": var, "value": v, "switch_pct": switch_point(conn, points)})
         execute(conn, f"SET SESSION {var} = DEFAULT")
 
-    # c) engine costs: GLOBAL only, and only seen by tables opened after the change
     saved = innodb_costs(conn)
     out["innodb_costs_at_start"] = saved
     try:
@@ -158,7 +144,6 @@ def cost_effect(conn, repeats):
         out["pitfalls"]["without_flush_tables_switch_pct"] = switch_point(fresh, points)
         fresh.close()
         restore_innodb_costs(conn, saved)
-
         for col, values in [("optimizer_row_lookup_cost", [0.2, 0.3, saved["OPTIMIZER_ROW_LOOKUP_COST"], 1.5]),
                             ("optimizer_disk_read_ratio", [0.0, saved["OPTIMIZER_DISK_READ_RATIO"], 0.5, 1.0])]:
             for v in values:
@@ -167,13 +152,10 @@ def cost_effect(conn, repeats):
                 out["engine"].append({"variable": "innodb." + col, "value": v,
                                       "switch_pct": switch_point(conn, points)})
             restore_innodb_costs(conn, saved)
-
-        # pitfall: what does "= DEFAULT" give back?
         execute(conn, "SET GLOBAL innodb.optimizer_row_lookup_cost = DEFAULT")
         out["pitfalls"]["row_lookup_cost_after_set_default"] = innodb_costs(conn)["OPTIMIZER_ROW_LOOKUP_COST"]
         out["pitfalls"]["row_lookup_cost_innodb_original"] = saved["OPTIMIZER_ROW_LOOKUP_COST"]
 
-        # d) calibrate: which row_lookup_cost puts the optimizer's switch nearest the measured crossover?
         best = min((e for e in out["engine"] if e["variable"] == "innodb.optimizer_row_lookup_cost"
                     and e["switch_pct"] is not None),
                    key=lambda e: abs(e["switch_pct"] - (out["measured_crossover_pct"] or 0)))
@@ -191,8 +173,6 @@ def cost_effect(conn, repeats):
     out["innodb_costs_at_end"] = innodb_costs(conn)
     return out
 
-
-# ---------------------------------------------------------------- 4
 def optimizer_trace(conn, sql):
     execute(conn, "SET SESSION optimizer_trace = 'enabled=on'")
     execute(conn, sql)
@@ -213,13 +193,11 @@ def wrong_plan(conn, repeats):
     out["slowdown"] = chosen / best
     out["is_wrong"] = out["slowdown"] >= SLOWER_FACTOR
 
-    # Why? The trace shows the ORDER BY ... LIMIT shortcut and the row estimate behind it.
     trace = optimizer_trace(conn, WRONG_PLAN_QUERY)
     out["trace_index_ordering"] = find_key(trace, "reconsidering_access_paths_for_index_ordering")
     out["pending_rows"] = scalar(conn, "SELECT COUNT(*) FROM orders WHERE status = 'pending'")
     out["first_pending_id"] = scalar(conn, "SELECT MIN(id) FROM orders WHERE status = 'pending'")
 
-    # The real fix: an index that matches both the filter and the sort order.
     execute(conn, "ALTER TABLE orders ADD INDEX idx_status_created (status, created_at)")
     try:
         out["with_composite_index"] = {"plan": compare(conn, WRONG_PLAN_QUERY),
@@ -229,8 +207,6 @@ def wrong_plan(conn, repeats):
     print(f"  optimizer's plan is {out['slowdown']:.1f}x slower than '{best_label}'")
     return out
 
-
-# ---------------------------------------------------------------- 6
 FEATURES = [
     # (name, query, setting that turns it OFF, setting that turns it back ON)
     ("table_elimination", QUERIES["q7_table_elimination"]["sql"],
