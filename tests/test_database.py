@@ -73,3 +73,22 @@ def test_context_replays_same_plan_on_empty_server(conn, replay_available):
     assert "error" not in r
     assert r["same_plan"]
     assert r["replay_server_rows"] == 0
+
+def test_context_limits_are_executed(conn, replay_available):
+    r = recorder.limits(
+        WRONG_PLAN_QUERY,
+        WRONG_PLAN_QUERY.replace("'pending'", "'shipped'"),
+        "SELECT COUNT(*) FROM orders WHERE created_at > '2025-06-01'",
+        "ALTER TABLE orders ADD INDEX idx_status_created (status, created_at)"
+    )
+
+    assert "error" not in r
+
+    for scenario in ("same_query", "other_literal", "other_query", "what_if_new_index"):
+        assert "plan" in r[scenario]
+        assert "shape" in r[scenario]
+        assert "warnings" in r[scenario]
+
+    assert r["replay_server_row_lookup_cost_before"] == 0.5
+    assert isinstance(r["replay_server_row_lookup_cost_after"], float)
+    assert r["replay_server_row_lookup_cost_after"] != 0.5
