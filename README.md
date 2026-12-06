@@ -83,14 +83,14 @@ optimizer assumes `filtered = 100%`; with statistics but no histogram it interpo
 between min and max: (max - 1000) / (max - min) = **80%**. Either way it starts from
 `products` and looks up ~150,000 orders through the join, throwing 99.5% of them away. With
 a JSON_HB histogram it estimates **0.58%** (real 0.50%), starts with one scan of `orders`
-and joins only the ~2,500 survivors. At 2 categories 906 ms -> 229 ms, at 8 categories
+and joins only the ~2,475 survivors. At 2 categories 906 ms -> 229 ms, at 8 categories
 3.7 s -> 0.24 s: the bad plan grows with the number of categories, the good one stays flat
 ([chart](#results)). Statistics without a histogram were no better than no statistics.
 
 **3. Histogram types are not equal.** For four range predicates on `total`, JSON_HB was within
 0.1 percentage points of the truth every time; DOUBLE_PREC_HB within 0.5 points; SINGLE_PREC_HB
 was off by 2x on `total < 10` (31.4% vs 15.9%) because its bucket bounds are stored with one
-byte of precision. Min/max-only statistics were wrong by up to **150x** in both directions
+byte of precision. Min/max-only statistics were wrong by over 150x in both directions
 (0.1% for a predicate that matches 15.9%). The default `histogram_type` in 13.1 is JSON_HB,
 and this is why.
 
