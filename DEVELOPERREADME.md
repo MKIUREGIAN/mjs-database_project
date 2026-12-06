@@ -75,7 +75,7 @@ Important data facts (tested in `tests/test_database.py`):
 | | `run_script(conn, script)` | runs a multi-statement script, returns the EXPLAIN result sets |
 | | `capture_and_replay(sql)` | record on main, replay on the empty server, compare plan shapes, also EXPLAIN on the empty server without context |
 | | `limits(...)` | loads the context once, then asks other questions (other literal, other query, new index) and collects the warnings |
-| `report.py` | `readme_block(results, repeat=None)` | the Markdown block for the README. **The README numbers come only from here**. With a second run it adds a short repeat-run table |
+| `report.py` | `readme_block(results, repeat=None)` | the Markdown block for the README. **The generated Results block in the README is built from these functions.**. With a second run it adds a short repeat-run table |
 | | `full_report(results, repeat=None)` | docs/RESULTS.md, with per-query times of both runs at the end |
 | | `repeat_rows`, `repeat_conclusions` | run 1 next to run 2: per-query medians, and the headline numbers |
 | | `update_readme`, `readme_block_in` | replace / read the part between `<!-- results:start ... -->` and `<!-- results:end -->` |
