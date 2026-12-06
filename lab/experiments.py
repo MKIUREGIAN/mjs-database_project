@@ -17,8 +17,8 @@ from .queries import (QUERIES, HISTOGRAM_JOIN, HISTOGRAM_CATEGORY_SETS, SELECTIV
                       RANGE_SCAN, RANGE_PCTS, WRONG_PLAN_QUERY, WRONG_PLAN_ALTERNATIVES)
 from .timing import time_query
 
-SLOWER_FACTOR = 1.5   # "wrong" = the optimizer's plan is at least 1.5x slower than the best alternative
 
+SLOWER_FACTOR = 1.5   # "wrong" = the optimizer's plan is at least 1.5x slower than the best alternative
 def plan_vs_actual(conn, repeats):
     out = {}
     for name, q in QUERIES.items():
@@ -33,7 +33,6 @@ def plan_vs_actual(conn, repeats):
         out[name] = entry
         print(f"  {name}: {plan_shape(entry['plan'])}  median {entry['timing']['median_ms']:.1f} ms")
     return out
-
 def _set_stats_state(conn, state):
     """Put orders into one of three statistics states."""
     if state == "no_eits":
@@ -80,12 +79,10 @@ def histogram_effect(conn, repeats):
     _set_stats_state(conn, "JSON_HB")
     return out
 
-
 def compare_filtered(conn, pred):
     """EXPLAIN of a full scan with one predicate: 'filtered' is the optimizer's selectivity guess in %."""
     doc = explain_json(conn, f"SELECT * FROM orders WHERE {pred}")   # pred is one of our fixed predicates
     return float(find_key(doc, "filtered")[0])
-
 ENGINE_COST_COLUMNS = ["OPTIMIZER_ROW_LOOKUP_COST", "OPTIMIZER_KEY_LOOKUP_COST",
                        "OPTIMIZER_ROW_NEXT_FIND_COST", "OPTIMIZER_KEY_NEXT_FIND_COST",
                        "OPTIMIZER_DISK_READ_RATIO", "OPTIMIZER_ROW_COPY_COST"]
@@ -95,17 +92,16 @@ def innodb_costs(conn):
     row = rows_as_dicts(conn, "SELECT * FROM information_schema.optimizer_costs WHERE engine = 'InnoDB'")[0]
     return {c: float(row[c]) for c in ENGINE_COST_COLUMNS}
 
-
 def restore_innodb_costs(conn, saved):
     for col, val in saved.items():
         execute(conn, f"SET GLOBAL innodb.{col.lower()} = {val}")
     execute(conn, "FLUSH TABLES")
 
 
+
 def range_points(conn):
     return {pct: str(scalar(conn, "SELECT created_at FROM orders WHERE id = %s", (500000 - pct * 5000,)))
             for pct in RANGE_PCTS}
-
 
 def switch_point(conn, points):
     for pct, since in points.items():
@@ -113,6 +109,7 @@ def switch_point(conn, points):
         if row["type"] == "ALL":
             return pct
     return None
+
 
 
 def cost_effect(conn, repeats):
@@ -172,7 +169,6 @@ def cost_effect(conn, repeats):
         restore_innodb_costs(conn, saved)
     out["innodb_costs_at_end"] = innodb_costs(conn)
     return out
-
 def optimizer_trace(conn, sql):
     execute(conn, "SET SESSION optimizer_trace = 'enabled=on'")
     execute(conn, sql)
@@ -206,7 +202,6 @@ def wrong_plan(conn, repeats):
         execute(conn, "ALTER TABLE orders DROP INDEX idx_status_created")
     print(f"  optimizer's plan is {out['slowdown']:.1f}x slower than '{best_label}'")
     return out
-
 FEATURES = [
     # (name, query, setting that turns it OFF, setting that turns it back ON)
     ("table_elimination", QUERIES["q7_table_elimination"]["sql"],

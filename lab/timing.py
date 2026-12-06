@@ -1,8 +1,10 @@
 import statistics
 import time
 
+
 REPEATS = 7
 WARMUP = 2
+
 
 
 def summarize(times):
@@ -11,7 +13,6 @@ def summarize(times):
     return {"runs": len(times), "times_ms": [round(t, 3) for t in times],
             "median_ms": med, "min_ms": min(times), "max_ms": max(times),
             "stdev_ms": sd, "cv": (sd / med) if med else 0.0}
-
 
 def time_query(conn, sql, repeats=REPEATS, warmup=WARMUP, args=None):
     cur = conn.cursor()

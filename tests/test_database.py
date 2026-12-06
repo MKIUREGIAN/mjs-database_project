@@ -13,22 +13,21 @@ def test_row_counts(conn):
     assert scalar(conn, "SELECT COUNT(*) FROM customers") == 100000
     assert scalar(conn, "SELECT COUNT(*) FROM products") == 5000
 
-
 def test_data_is_deterministic(conn):
     # same values on every machine, because there is no RAND() in sql/02_data.sql
     assert str(scalar(conn, "SELECT SUM(total) FROM orders")) == "42228245.54"
     assert scalar(conn, "SELECT customer_id FROM orders WHERE id = 12345") == scalar(conn, "SELECT CRC32('customer12345') MOD 100000 + 1")
 
 
+
+
 def test_pending_orders_are_all_recent(conn):
     assert scalar(conn, "SELECT COUNT(*) FROM orders WHERE status = 'pending'") == 14850
     assert scalar(conn, "SELECT MIN(id) FROM orders WHERE status = 'pending'") > 485000
 
-
 def test_disputed_only_in_marketplace(conn):
     assert scalar(conn, "SELECT COUNT(*) FROM orders WHERE status = 'disputed'") == 500
     assert scalar(conn, "SELECT COUNT(*) FROM orders WHERE status = 'disputed' AND channel <> 'marketplace'") == 0
-
 
 def test_total_has_a_long_tail(conn):
     assert scalar(conn, "SELECT COUNT(*) FROM orders WHERE total >= 1000") == 2475
@@ -44,16 +43,18 @@ def test_joins_are_not_empty_by_accident(conn):
                         "WHERE o.total >= 1000 AND p.category IN (3, 4)") > 0
 
 
+
+
 def test_analyze_reports_actual_rows(conn):
     rows = rows_as_dicts(conn, "ANALYZE SELECT id FROM orders WHERE status = 'shipped'")
     assert "r_rows" in rows[0]
+
 
 
 def test_optimizer_still_gets_the_pending_query_wrong(conn):
     plan = compare(conn, WRONG_PLAN_QUERY)[0]
     assert plan["key"] == "idx_created"
     assert plan["r_rows"] > 100 * plan["rows"]
-
 
 def test_histogram_changes_join_order(conn):
     sql = HISTOGRAM_JOIN.format(cats="3,4")
@@ -63,6 +64,8 @@ def test_histogram_changes_join_order(conn):
     with_hist = plan_shape(compare(conn, sql))
     assert without.startswith("p:")
     assert with_hist.startswith("o:ALL")
+
+
 
 
 def test_context_replays_same_plan_on_empty_server(conn, replay_available):

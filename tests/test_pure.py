@@ -9,10 +9,9 @@ from lab.timing import summarize
 def test_split_sql_ignores_comments_and_splits():
     parts = split_sql("-- c\nSELECT 1;\nSELECT 2;\n")
     assert parts == ["SELECT 1", "SELECT 2"]
-
-
 def test_split_sql_handles_last_statement_without_semicolon():
     assert split_sql("SELECT 1;\nSELECT 2") == ["SELECT 1", "SELECT 2"]
+
 
 
 def test_summarize():
@@ -21,19 +20,20 @@ def test_summarize():
     assert abs(s["stdev_ms"] - 1.0) < 1e-9
     assert abs(s["cv"] - 0.5) < 1e-9
 
-
 def test_summarize_single_run_has_zero_stdev():
     assert summarize([5.0])["stdev_ms"] == 0.0
+
 
 
 def test_plan_shape():
     plan = [{"table": "o", "type": "ALL", "key": None}, {"table": "i", "type": "ref", "key": "idx_order"}]
     assert plan_shape(plan) == "o:ALL > i:ref(idx_order)"
 
-
 def test_find_key_nested():
     doc = {"a": [{"subquery_cache": {"r_hit_ratio": 99}}, {"b": {"subquery_cache": 1}}]}
     assert find_key(doc, "subquery_cache") == [{"r_hit_ratio": 99}, 1]
+
+
 
 
 def test_describe_context_counts_parts():
@@ -49,11 +49,12 @@ def test_describe_context_counts_parts():
     assert d["version_line"] == "13.1.2-MariaDB"
 
 
+
+
 def test_every_query_has_a_note():
     for name, q in QUERIES.items():
         assert q["sql"].upper().startswith("SELECT"), name
         assert len(q["look_for"]) > 20, name
-
 
 def test_wrong_plan_alternatives_only_add_hints():
     base = WRONG_PLAN_ALTERNATIVES["optimizer's choice"]

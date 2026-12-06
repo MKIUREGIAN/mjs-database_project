@@ -11,18 +11,15 @@ from .db import rows_as_dicts, scalar
 
 def explain(conn, sql, args=None):
     return rows_as_dicts(conn, "EXPLAIN " + sql, args)
-
-
 def analyze(conn, sql, args=None):
     return rows_as_dicts(conn, "ANALYZE " + sql, args)
 
-
 def analyze_json(conn, sql):
     return json.loads(scalar(conn, "ANALYZE FORMAT=JSON " + sql))
-
-
 def explain_json(conn, sql):
     return json.loads(scalar(conn, "EXPLAIN FORMAT=JSON " + sql))
+
+
 
 
 def _num(x):
@@ -30,7 +27,6 @@ def _num(x):
         return float(x)
     except (TypeError, ValueError):
         return None
-
 
 def compare(conn, sql, args=None):
     """One dict per table in the plan, estimate and reality side by side.
@@ -48,6 +44,9 @@ def compare(conn, sql, args=None):
                     "filtered": _num(a.get("filtered")), "r_filtered": _num(a.get("r_filtered")),
                     "extra": e.get("Extra")})
     return out
+
+
+
 
 
 def plan_shape(plan):

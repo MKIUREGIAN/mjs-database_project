@@ -33,7 +33,6 @@ def record(conn, sql):
     ctx = rows[-1]["context"]
     return ctx.decode("utf-8") if isinstance(ctx, (bytes, bytearray)) else ctx
 
-
 def describe_context(ctx):
     return {"bytes": len(ctx),
             "create_table": len(re.findall(r"CREATE TABLE", ctx)),
@@ -43,6 +42,8 @@ def describe_context(ctx):
             "set_global": len(re.findall(r"SET GLOBAL", ctx)),
             "records_in_range_ranges": len(re.findall(r'"ranges"', ctx)),
             "version_line": (re.findall(r"## version='([^']*)'", ctx) or [None])[0]}
+
+
 
 
 def run_script(conn, script):
@@ -59,23 +60,20 @@ def run_script(conn, script):
             break
     return explains
 
-
 def _plan(rows):
     return [{"table": r["table"], "type": r["type"], "key": r["key"], "rows": float(r["rows"] or 0)}
             for r in rows]
-
-
 def explain_with_warnings(conn, sql):
     plan = rows_as_dicts(conn, "EXPLAIN " + sql)
     warnings = [w["Message"] for w in rows_as_dicts(conn, "SHOW WARNINGS")]
     return {"plan": _plan(plan), "shape": plan_shape(_plan(plan)), "warnings": warnings}
 
 
+
 def fresh_replay_server():
     conn = connect(port=REPLAY_PORT, database=None)
     execute(conn, "DROP DATABASE IF EXISTS shop")
     return conn
-
 
 def capture_and_replay(sql):
     result = {"query": sql}
@@ -101,6 +99,8 @@ def capture_and_replay(sql):
     except pymysql.MySQLError as e:
         result["error"] = str(e)
     return result
+
+
 
 
 def limits(sql, other_literal_sql, other_query_sql, what_if_index):

@@ -16,6 +16,7 @@ import matplotlib.pyplot as plt
 from lab.config import ROOT
 from lab.report import readme_block, full_report, update_readme, histogram_summary, STATE_NAMES
 
+
 # Colours: three categorical slots, text and grid in greys (see DEVELOPERREADME, "Charts").
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 TEXT, MUTED, GRID = "#191919", "#666666", "#e6e6e6"
@@ -26,6 +27,7 @@ plt.rcParams.update({"font.size": 10, "axes.edgecolor": MUTED, "axes.labelcolor"
                      "grid.linewidth": 0.8, "axes.axisbelow": True, "legend.frameon": False})
 
 
+
 def save(fig, name):
     path = ROOT / "docs" / "charts" / name
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -33,6 +35,9 @@ def save(fig, name):
     fig.savefig(path, dpi=150)
     plt.close(fig)
     print("wrote", path.relative_to(ROOT))
+
+
+
 
 
 def chart_estimates(r):
@@ -57,6 +62,7 @@ def chart_estimates(r):
     save(fig, "estimate_vs_actual.png")
 
 
+
 def chart_histograms(r):
     hs = histogram_summary(r)
     cats = sorted(hs)
@@ -75,7 +81,6 @@ def chart_histograms(r):
     ax.set_xlim(0.5, cats[-1] + 1.6)
     ax.legend(loc="upper left")
     save(fig, "histogram_join.png")
-
 
 def chart_selectivity(r):
     sel = r["histograms"]["selectivity"]
@@ -97,6 +102,7 @@ def chart_selectivity(r):
     ax.set_title("Selectivity estimates on the non-indexed column orders.total", loc="left", color=TEXT)
     ax.legend(loc="upper center", ncol=2, fontsize=8, bbox_to_anchor=(0.5, -0.12))
     save(fig, "histogram_selectivity.png")
+
 
 
 def chart_costs(r):
@@ -148,6 +154,7 @@ def chart_wrong_plan(r):
     save(fig, "wrong_plan.png")
 
 
+
 def chart_features(r):
     f = r["features"]
     names = [x["feature"].replace("_", " ") for x in f]
@@ -169,6 +176,9 @@ def chart_features(r):
     ax.grid(axis="y", visible=False)
     ax.legend(loc="upper center", ncol=2, bbox_to_anchor=(0.5, -0.2))
     save(fig, "features.png")
+
+
+
 
 
 def main():

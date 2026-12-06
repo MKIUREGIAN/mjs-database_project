@@ -20,6 +20,7 @@ from lab.queries import WRONG_PLAN_QUERY, HISTOGRAM_JOIN
 from lab.report import write_json
 
 
+
 def machine_info(conn):
     tables = rows_as_dicts(conn, "SELECT table_name, table_rows, data_length, index_length "
                                  "FROM information_schema.tables WHERE table_schema = 'shop' ORDER BY table_name")
@@ -31,6 +32,8 @@ def machine_info(conn):
                      for t in ("customers", "products", "orders", "order_items")},
             "tables": tables,
             "started": datetime.datetime.now().isoformat(timespec="seconds")}
+
+
 
 
 def main():

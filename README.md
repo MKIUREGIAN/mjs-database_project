@@ -2,20 +2,20 @@ A project for area 7, "The optimizer, opened up" for the [MariaDB student databa
 
 # The Optimizer, Opened Up: a query workbench for MariaDB 13.1
 
-A small web-shop database (2.1 million rows) built so that **the plan matters**:
-the same query can take 1 ms or 1 s depending on what the optimizer picks.
-Around it, six experiments that show how MariaDB's cost-based optimizer
-decides, where it is wrong, and how you prove that with numbers instead of
-guesses:
+We built a small web-shop database (2.1 million rows) where **the plan matters**:
+the same query can take 1 ms or 1 s, depending on which plan the optimizer picks.
+On top of it we run six experiments. They show how MariaDB's optimizer makes its
+choices, where it gets them wrong, and how to check this with measurements
+instead of guessing:
 
-1. **EXPLAIN against ANALYZE** on eight queries: predicted rows next to real rows.
-2. **Histograms**: no statistics, statistics without a histogram, four histogram types.
-3. **Cost settings**: which knob moves the range-scan/full-scan decision, and which do nothing.
-4. **A query the optimizer gets wrong**, measured, and explained from the optimizer trace.
-5. **The Optimizer Context Recorder** (new in 13.1): the wrong plan reproduced on a second server that has *no data*, and where replay stops working.
-6. **Features under the hood**: table elimination, subquery cache, index condition pushdown and hash join, each switched off to see what it is worth.
+1. **EXPLAIN vs ANALYZE** for eight queries: the rows the optimizer expected next to the rows it really read.
+2. **Histograms**: no statistics, statistics without a histogram, and three histogram types.
+3. **Cost settings**: which setting changes the choice between range scan and full scan, and which ones do nothing.
+4. **A query the optimizer gets wrong**: we measure it and explain it with the optimizer trace.
+5. **The Optimizer Context Recorder** (new in 13.1): we copy the wrong plan to a second server that has *no data*, and show where this stops working.
+6. **Hidden features**: table elimination, subquery cache, index condition pushdown and hash join. We turn each one off and measure the difference.
 
-If you have never read a query plan, start with **[docs/reading-plans.md](docs/reading-plans.md)**.
+Never read a query plan before? Start with **[docs/reading-plans.md](docs/reading-plans.md)**.
 
 ## Contents
 
@@ -48,95 +48,120 @@ ANALYZE ...
 +--------+-------+---------------+-------------+------+-----------+----------+------------+-------------+
 ```
 
-The optimizer walks the date index from the oldest order and expects to find
-10 pending orders after reading **171** entries. It reads **485,010**. Pending
-orders are all recent (an order is pending until it ships), but the optimizer
-assumes they are spread evenly over time. Using the `status` index instead is
-more than 25 times faster; an index on `(status, created_at)` is more than a
-thousand times faster. The whole story is [finding 1](#findings).
+The optimizer reads the date index starting from the oldest order. It expects
+to find 10 pending orders after **171** index entries. In reality it reads
+**485,010**. The reason: all pending orders are recent (an order stays pending
+until it ships), but the optimizer thinks they are spread evenly over time.
+Using the `status` index instead is more than 25 times faster. An index on
+`(status, created_at)` is more than 1000 times faster. The details are in
+[finding 1](#findings).
 
 ![Oldest 10 pending orders, four ways](docs/charts/wrong_plan.png)
 
 ## Findings
 
-Numbers are from `results/laptop-win11/` (medians of 7 runs); a second full run after a
-server restart reproduces every conclusion (see the end of [Results](#results)).
+All numbers come from `results/laptop-win11/` (median of 7 runs). We did a second
+full run after restarting the server, and it gives the same conclusions (see the
+end of [Results](#results)).
 
-**1. The optimizer walks the wrong index for `ORDER BY ... LIMIT` (wrong by about 28x).**
-For the 10 oldest pending orders it can (a) fetch all pending orders through `idx_status`
-and sort them, or (b) walk `idx_created` from the oldest order and stop at the 10th
-pending one. The optimizer trace (`examples/06`) shows its arithmetic: `idx_status` finds
-~29,114 pending rows (index dive, really 14,850), that is 5.8% of the table, so walking the
-date index should hit 10 of them after 10 / 0.058 = **171** rows. ANALYZE shows it reads
-**485,010**, because every pending order is at the very end of the date order. Cost: ~1 s
-instead of ~36 ms. The mistake is the *independence assumption*: the optimizer has
-statistics per column, so it cannot know that "pending" and "recent" go together. No
-histogram or cost setting fixes this. What does: `IGNORE INDEX FOR ORDER BY (idx_created)`
-(same speed as forcing `idx_status`), or better an index on `(status, created_at)` that
-answers filter and order at once: **under 1 ms**. The same assumption shows up, harmlessly,
-in q1 (estimates 64% of disputed orders are recent; really 100%) and q2 (estimates ~100% of
-recent orders are delivered; really 0%).
+**1. The optimizer picks the wrong index for `ORDER BY ... LIMIT` (about 28x slower).**
+There are two ways to get the 10 oldest pending orders:
+(a) find all pending orders with `idx_status` and sort them, or
+(b) read `idx_created` from the oldest order and stop at the 10th pending one.
+The optimizer trace (`examples/06`) shows how it decided. It estimates 29,114
+pending rows (really 14,850), which is 5.8% of the table. So it expects to hit
+10 pending orders after 10 / 0.058 = **171** rows of the date index. ANALYZE
+shows that it actually reads **485,010** rows, because all pending orders are
+at the very end of the date order. That costs about 1 s instead of about 36 ms.
+
+The cause is the *independence assumption*: the optimizer keeps statistics per
+column, so it cannot know that "pending" and "recent" belong together. No
+histogram and no cost setting fixes this. What works is
+`IGNORE INDEX FOR ORDER BY (idx_created)` (as fast as forcing `idx_status`), or
+better, an index on `(status, created_at)` that handles the filter and the
+order at once: **under 1 ms**. The same assumption also shows up in q1 and q2,
+but there it does no harm: for q1 the optimizer thinks 64% of disputed orders
+are recent (really 100%), for q2 it thinks about 100% of recent orders are
+delivered (really 0%).
 
 **2. A histogram on a column without an index changes the join order and makes the join up to 15x faster.**
-`orders.total >= 1000` matches 0.5% of orders. Without engine-independent statistics the
-optimizer assumes `filtered = 100%`; with statistics but no histogram it interpolates
-between min and max: (max - 1000) / (max - min) = **80%**. Either way it starts from
-`products` and looks up ~150,000 orders through the join, throwing 99.5% of them away. With
-a JSON_HB histogram it estimates **0.58%** (real 0.50%), starts with one scan of `orders`
-and joins only the ~2,500 survivors. At 2 categories 906 ms -> 229 ms, at 8 categories
-3.7 s -> 0.24 s: the bad plan grows with the number of categories, the good one stays flat
-([chart](#results)). Statistics without a histogram were no better than no statistics.
+`orders.total >= 1000` is true for 0.5% of orders. Without statistics the
+optimizer assumes that all rows match (`filtered = 100%`). With statistics but
+no histogram it only knows the min and max, so it guesses
+(max - 1000) / (max - min) = **80%**. In both cases it starts the join with
+`products`, looks up about 150,000 orders and then throws away 99.5% of them.
+With a JSON_HB histogram it estimates **0.58%** (really 0.50%). Now it starts
+with one scan of `orders` and joins only the ~2,500 orders that match. For 2
+categories the time goes from 906 ms to 229 ms, for 8 categories from 3.7 s to
+0.24 s. The bad plan gets slower with every extra category, the good plan stays
+the same ([chart](#results)). Statistics without a histogram were no better
+than no statistics at all.
 
-**3. Histogram types are not equal.** For four range predicates on `total`, JSON_HB was within
-0.1 percentage points of the truth every time; DOUBLE_PREC_HB within 0.5 points; SINGLE_PREC_HB
-was off by 2x on `total < 10` (31.4% vs 15.9%) because its bucket bounds are stored with one
-byte of precision. Min/max-only statistics were wrong by up to **150x** in both directions
-(0.1% for a predicate that matches 15.9%). The default `histogram_type` in 13.1 is JSON_HB,
-and this is why.
+**3. Histogram types are not equally good.** We tested four range conditions on
+`total`. JSON_HB was always within 0.1 percentage points of the real value, and
+DOUBLE_PREC_HB within 0.5 points. SINGLE_PREC_HB was off by 2x for `total < 10`
+(31.4% instead of 15.9%), because it stores the bucket bounds with only one byte
+of precision. With only min and max, the estimates were off by up to **150x**,
+both too high and too low (0.1% for a condition that matches 15.9%). The default
+`histogram_type` in 13.1 is JSON_HB, and this shows why.
 
-**4. The default cost model gives up on a range scan too early on this machine.** Forcing both
-plans for "the newest N% of orders" shows the range scan on `idx_created` stays faster up to
-about **18%** of the table; the optimizer switches to a full scan at **8%**. In between it
-picks a plan up to ~1.9x slower (at 8%: 173 ms full scan vs 91 ms range scan). The costs assume some reads hit disk; here everything is in
-the buffer pool, so a row lookup by primary key is cheaper than the model thinks. Lowering
-`innodb.optimizer_row_lookup_cost` from 0.766 to **0.2** moves the switch to 20%, and the
-10% query goes from a 173 ms full scan to a 112 ms range scan. `optimizer_where_cost` also
-moves the switch (0.5 -> 22%), but by making *every* row more expensive to check, which is not
-what is wrong. `optimizer_scan_setup_cost` needed an absurd 100,000 to matter, and
-`innodb.optimizer_disk_read_ratio` did not move the switch at any value from 0 to 1.
+**4. With default costs, the optimizer gives up on the range scan too early on our machine.**
+We forced both plans for "the newest N% of orders". The range scan on
+`idx_created` stays faster up to about **18%** of the table, but the optimizer
+already switches to a full scan at **8%**. Between those two points it picks a
+plan that is up to ~1.9x slower (at 8%: 173 ms full scan vs 91 ms range scan).
+The cost model expects some reads to go to disk. On our machine all data is in
+memory, so looking up a row by primary key is cheaper than the model thinks.
+If we lower `innodb.optimizer_row_lookup_cost` from 0.766 to **0.2**, the switch
+moves to 20%, and the 10% query goes from a 173 ms full scan to a 112 ms range
+scan. `optimizer_where_cost` also moves the switch (0.5 -> 22%), but it does that
+by making *every* row more expensive to check, which is not the real problem.
+`optimizer_scan_setup_cost` only changed something at a silly value of 100,000,
+and `innodb.optimizer_disk_read_ratio` did not move the switch at all for any
+value from 0 to 1.
 
-**5. The same query shape uses different indexes for different values.** q1 (`status =
-'disputed'`) uses `idx_status` (500 rows); q2 (`status = 'delivered'`, recent dates) uses
-`idx_created`. Both choices are right, because the estimates come from index dives on the
-actual values. A plan you see for one literal is not *the* plan of the query.
+**5. The same query can use different indexes for different values.** q1
+(`status = 'disputed'`) uses `idx_status` (500 rows). q2 (`status = 'delivered'`,
+recent dates) uses `idx_created`. Both are the right choice, because the
+optimizer looks into the index for the actual value. So the plan you see for one
+value is not *the* plan of the query.
 
-**6. Two traps when changing engine costs.** (a) `SET GLOBAL innodb.optimizer_row_lookup_cost = 0.3`
-changed nothing, even on a new connection, until `FLUSH TABLES`: engine costs are copied
-into a table when it is opened. (b) `SET GLOBAL innodb.optimizer_row_lookup_cost = DEFAULT`
-sets **0.130839**, the generic default, not InnoDB's own starting value **0.76597**. Our first
-version "restored" the costs that way and silently ran later experiments with a 6x cheaper
-row lookup. The harness now saves the values from `information_schema.optimizer_costs` at
-the start and puts those back (`restore_innodb_costs` in `lab/experiments.py`).
+**6. Two traps when you change engine costs.**
+(a) `SET GLOBAL innodb.optimizer_row_lookup_cost = 0.3` did nothing, even on a
+new connection, until we ran `FLUSH TABLES`. Engine costs are copied into a
+table when the table is opened.
+(b) `SET GLOBAL innodb.optimizer_row_lookup_cost = DEFAULT` sets **0.130839**,
+the general default, and not InnoDB's own value **0.76597**. Our first version
+"reset" the costs like this, and later experiments ran with a 6x cheaper row
+lookup without us noticing. Now the code saves the values from
+`information_schema.optimizer_costs` at the start and puts exactly those back
+(`restore_innodb_costs` in `lab/experiments.py`).
 
-**7. The Context Recorder reproduces a plan on a server with no data, and only that plan.**
-`optimizer_record_context = ON` + `EXPLAIN` stores a 77 KB SQL script for the wrong-plan query
-(149 KB for the three-table join): `CREATE TABLE`, the rows of `mysql.table_stats`,
-`column_stats` (with the JSON histograms) and `index_stats`, 48 `SET GLOBAL` cost variables,
-the session optimizer settings, and `@opt_context`, a JSON document with every answer the
-storage engine gave (row counts, `records_in_range` results, index read costs). Run on our
-second, empty server, the script produces **exactly the main server's plan**, including the
-wrong one, on tables with 0 rows; without the context that server chooses differently. What
-it cannot do: with the context loaded, a different literal (`'shipped'`), another query, or a
-new index (the "what if I add `(status, created_at)`?" question) each produce a warning
-*"Failed to match the stats from replay context with the optimizer stats"* and an estimate
-from the empty tables. The script also overwrote a cost we had set on the replay server
-(0.5 -> 0.76597): replaying changes that server's global settings.
+**7. The Context Recorder can copy a plan to a server with no data, but only that one plan.**
+With `optimizer_record_context = ON`, an `EXPLAIN` saves a SQL script: 77 KB for
+the wrong-plan query, 149 KB for the three-table join. The script has the
+`CREATE TABLE`, the rows of `mysql.table_stats`, `column_stats` (with the JSON
+histograms) and `index_stats`, 48 `SET GLOBAL` cost settings, the session
+optimizer settings, and `@opt_context`, a JSON document with every answer the
+storage engine gave (row counts, `records_in_range` results, index read costs).
+When we run this script on our second, empty server, it gives **exactly the same
+plan as the main server**, including the wrong one, on tables with 0 rows.
+Without the context, that server picks a different plan.
 
-**8. What the hidden features are worth here.** Switched off one at a time: the subquery cache
-(500 calls, 3 distinct inputs, hit ratio 99.8%) saves **7.0 s -> 17 ms**; the hash join
-(`join_cache_level = 4`, BNLH) instead of a block nested loop **5.2 s -> 0.11 s**; index
-condition pushdown 143 -> 21 ms; table elimination removes `customers` from the plan but only
-saves ~2 ms because the eliminated lookups were cheap.
+What it cannot do: with the context loaded, a different value (`'shipped'`), a
+different query, or a new index (the "what if I add `(status, created_at)`?"
+question) each give the warning *"Failed to match the stats from replay context
+with the optimizer stats"*, and the estimate falls back to the empty tables. The
+script also overwrote a cost we had set on the replay server (0.5 -> 0.76597):
+replaying changes that server's global settings.
+
+**8. What the hidden features are worth here.** We switched each one off on its
+own. With the subquery cache (500 calls, 3 different inputs, hit ratio 99.8%)
+the query takes **17 ms instead of 7.0 s**. Hash join (`join_cache_level = 4`,
+BNLH) instead of block nested loop: **0.11 s instead of 5.2 s**. Index
+condition pushdown: 21 ms instead of 143 ms. Table elimination removes
+`customers` from the plan, but only saves about 2 ms, because those lookups
+were cheap anyway.
 
 ## Results
 
@@ -150,8 +175,8 @@ saves ~2 ms because the eliminated lookups were cheap.
 
 ![Optimizer features on and off](docs/charts/features.png)
 
-The tables below are generated from the JSON by `make_report.py`; every chart above has the
-same numbers as a table here or in [docs/RESULTS.md](docs/RESULTS.md).
+The tables below are made from the JSON files by `make_report.py`. Every chart
+above has the same numbers in a table here or in [docs/RESULTS.md](docs/RESULTS.md).
 
 <!-- results:start (generated by make_report.py, do not edit by hand) -->
 
@@ -252,9 +277,10 @@ The optimizer's plan is **27.8x slower** than the best alternative (our threshol
 
 ### Requirements
 
-- MariaDB **13.1** (developed and measured on **13.1.2**). Experiments 1-4 and 6 also run on 11.0+;
-  experiment 5 needs 13.1 because the Context Recorder is new there.
-- Python 3.10+ (developed on 3.12), packages in `requirements.txt` (PyMySQL, matplotlib), pytest for the tests.
+- MariaDB **13.1** (we used **13.1.2**). Experiments 1-4 and 6 also work on 11.0 or newer.
+  Experiment 5 needs 13.1, because the Context Recorder is new in that version.
+- Python 3.10 or newer (we used 3.12) with the packages in `requirements.txt` (PyMySQL,
+  matplotlib), and pytest for the tests.
 - About 1.5 GB of disk and 2 GB of RAM for the two servers.
 
 ### With Docker: one command
@@ -265,11 +291,11 @@ cd mjs-database_project
 ./setup.sh --run        # servers, venv, data, tests, all experiments, report  (~12 min)
 ```
 
-`setup.sh` copies `.env.example` to `.env`, starts two MariaDB 13.1.2 containers
-from `compose.yaml` (main on port 33306 with a 1 GB buffer pool, an **empty** replay
-server on 33307), installs the Python packages into `.venv`, loads the data and runs
-the tests. Without `--run` it stops after the tests. The same steps are in the `Makefile`
-(`make all`).
+`setup.sh` copies `.env.example` to `.env` and starts two MariaDB 13.1.2
+containers from `compose.yaml`: the main server on port 33306 with a 1 GB buffer
+pool, and an **empty** replay server on port 33307. Then it installs the Python
+packages into `.venv`, loads the data and runs the tests. Without `--run` it
+stops after the tests. The `Makefile` has the same steps (`make all`).
 
 ### Without Docker (how we ran it on Windows)
 
@@ -294,7 +320,7 @@ python run_all.py --machine my-pc        # ~10 min, writes results/my-pc/results
 python make_report.py --machine my-pc    # charts, docs/RESULTS.md, this README's results block
 ```
 
-`python run_all.py --repeats 3` is quicker; `--only 4,5` runs only some experiments.
+`python run_all.py --repeats 3` is faster, and `--only 4,5` runs only some of the experiments.
 
 ### Loading the data
 
@@ -302,26 +328,40 @@ python make_report.py --machine my-pc    # charts, docs/RESULTS.md, this README'
 
 | file | what it does |
 |---|---|
-| `sql/01_schema.sql` | `DROP DATABASE IF EXISTS shop`, creates the four tables and indexes |
-| `sql/02_data.sql` | generates all rows from MariaDB's Sequence engine (`seq_1_to_500000`): no RAND(), identical on every machine |
-| `sql/03_stats.sql` | `ANALYZE TABLE ... PERSISTENT FOR ALL` with JSON_HB histograms, the starting state of the experiments |
+| `sql/01_schema.sql` | deletes the `shop` database if it exists, then creates the four tables and their indexes |
+| `sql/02_data.sql` | makes all rows with MariaDB's Sequence engine (`seq_1_to_500000`). There is no RAND(), so everyone gets the same data |
+| `sql/03_stats.sql` | `ANALYZE TABLE ... PERSISTENT FOR ALL` with JSON_HB histograms. This is the starting point of the experiments |
 
-No data files to download: the data *is* the SQL.
+There are no data files to download: the SQL itself makes the data.
 
 ## Step through it by hand
 
-The `examples/` folder has one file per idea, written to be pasted into the
-`mariadb` client (`mariadb -h127.0.0.1 -P33306 -uroot -p shop`), with a comment
-on what to look for after each statement:
+The `examples/` folder has one file per topic. You paste it into the `mariadb`
+client (`mariadb -h127.0.0.1 -P33306 -uroot -p shop`) and compare the output with
+the table below and with the [Findings](#findings):
 
 | file | what you will see |
 |---|---|
-| [`01-explain-basics.sql`](examples/01-explain-basics.sql) | const, ref, range, ALL; the same query shape using different indexes for different values |
+| [`01-explain-basics.sql`](examples/01-explain-basics.sql) | const, ref, range, ALL; the same kind of query using different indexes for different values |
 | [`02-analyze-vs-explain.sql`](examples/02-analyze-vs-explain.sql) | `rows` vs `r_rows` for a good and a bad estimate, and ANALYZE FORMAT=JSON |
-| [`03-histograms.sql`](examples/03-histograms.sql) | `filtered` going from 100% to 80% to 0.58% and the join order flipping |
-| [`04-cost-settings.sql`](examples/04-cost-settings.sql) | `information_schema.optimizer_costs`, a session and an engine cost, the FLUSH TABLES trap |
-| [`05-context-recorder.sql`](examples/05-context-recorder.sql) | record on one server, replay on another |
+| [`03-histograms.sql`](examples/03-histograms.sql) | `filtered` going from 100% to 80% to 0.58%, and the join order flipping |
+| [`04-cost-settings.sql`](examples/04-cost-settings.sql) | `information_schema.optimizer_costs`, a session cost and an engine cost, the FLUSH TABLES trap |
+| [`05-context-recorder.sql`](examples/05-context-recorder.sql) | record on one server, replay on the other |
 | [`06-optimizer-trace.sql`](examples/06-optimizer-trace.sql) | the trace that explains the wrong plan, and the index that fixes it |
+
+To replay the recorded context (example 05) on the empty server, save the script
+to a file and run it there. `tail -n +2` drops the first line, which is the
+EXPLAIN output (in PowerShell: `| Select-Object -Skip 1 | Set-Content context.sql`):
+
+```bash
+mariadb -h127.0.0.1 -P33306 -uroot -p shop -N --raw -e "SET optimizer_record_context=ON;
+  EXPLAIN SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10;
+  SELECT context FROM information_schema.OPTIMIZER_CONTEXT" | tail -n +2 > context.sql
+mariadb -h127.0.0.1 -P33307 -uroot -p < context.sql
+```
+
+The last statement of the script is the EXPLAIN. On the empty server it shows the
+same plan as on the main server (`orders | index | idx_created | rows 171`).
 
 ## Data model and why it looks like this
 
@@ -335,108 +375,113 @@ customers (100,000)            orders (500,000)                     order_items 
                              total         (no index)
 ```
 
-All four tables are InnoDB. The design choices exist to give the optimizer real decisions:
+All four tables use InnoDB. We designed the data so that the optimizer has real choices to make:
 
-- **`status` has a skewed and time-correlated distribution.** 94% `delivered`, 4% `shipped`,
-  2% `cancelled`, 500 `disputed`, and 14,850 `pending` orders that are *all* among the newest 3%.
-  The skew makes the choice between `idx_status` and `idx_created` depend on the literal
-  (finding 5). The time correlation is real-world (pending means "not shipped yet") and is
-  exactly what the optimizer cannot know: it assumes columns are independent (finding 1).
-- **`total` is deliberately not indexed** and has a long tail: 99.5% of orders between 5 and
-  200, 0.5% at 1,000 or more. An unindexed column is invisible to the optimizer except through
-  engine-independent statistics, so it isolates what histograms add (findings 2 and 3).
+- **`status` is uneven and depends on time.** 94% `delivered`, 4% `shipped`, 2% `cancelled`,
+  500 `disputed`, and 14,850 `pending` orders, which are *all* among the newest 3%. Because the
+  values are so uneven, the choice between `idx_status` and `idx_created` depends on the value
+  (finding 5). The link with time is realistic (pending means "not shipped yet"), and it is
+  exactly what the optimizer cannot know, because it assumes columns are independent (finding 1).
+- **`total` has no index on purpose** and has a long tail: 99.5% of orders are between 5 and
+  200, 0.5% are 1,000 or more. The optimizer can only learn about a column without an index
+  from engine-independent statistics, so this column shows what histograms add (findings 2 and 3).
 - **`created_at` grows with `id`** (one order every 126 s over two years), like an
-  auto-increment table in production. "The newest N%" is then a clean range, which makes the
-  range-vs-full-scan crossover measurable (finding 4).
-- **`customers.country` is skewed** (50% DE, 1% LU) so join order depends on the country.
-- **Three order items per order and 20 product categories** give a three-table join whose
-  best order depends on the selectivity of `total` (finding 2).
-- **Deterministic generation** with `seq_1_to_N`, modular arithmetic and `CRC32()` instead of `RAND()`: everyone who
-  loads the repository gets byte-identical data, which `tests/test_database.py` checks.
-- **Size**: about 177 MB including indexes (see docs/RESULTS.md for per-table sizes). Large enough that a bad plan costs a second,
-  small enough to load in under a minute and to fit in a 1 GB buffer pool, so all timings are
-  in-memory timings (stated as a limitation below).
+  auto-increment table in a real shop. "The newest N%" is then a clean range, so we can
+  measure where range scan and full scan cross (finding 4).
+- **`customers.country` is uneven** (50% DE, 1% LU), so the join order depends on the country.
+- **Three order items per order and 20 product categories** give a three-table join where
+  the best order depends on how many rows match the condition on `total` (finding 2).
+- **The same data everywhere**: we use `seq_1_to_N`, modular arithmetic and `CRC32()`
+  instead of `RAND()`, so everyone who loads the repository gets exactly the same rows.
+  `tests/test_database.py` checks this.
+- **Size**: about 177 MB with indexes (sizes per table are in docs/RESULTS.md). Big enough
+  that a bad plan costs a second, small enough to load in under a minute and to fit in a
+  1 GB buffer pool. So all our timings are in-memory timings (see Limitations).
 
 ## Method
 
-- **Machine**: one laptop, Windows 11, MariaDB 13.1.2 (official ZIP build), 1 GB buffer
-  pool, client and server on the same machine. Machine details are recorded in every
+- **Machine**: one laptop, Windows 11, MariaDB 13.1.2 (official ZIP), 1 GB buffer pool,
+  client and server on the same machine. The machine details are saved in every
   `results.json` (`meta`).
-- **Timing**: wall-clock time in the Python client (`time.perf_counter`) around
-  execute + fetch-all. Each measurement is **2 untimed warm-up runs, then 7 timed runs**
-  (`lab/timing.py`); we report the median, min, max and standard deviation. The warm-up means
-  every number is a warm-cache, in-memory number.
-- **Plans** come from `EXPLAIN` (estimates) and `ANALYZE` (the same plan, executed, with
-  `r_rows`, `r_filtered`). `ANALYZE FORMAT=JSON` adds subquery cache statistics.
-- **"Wrong plan"**: the optimizer's plan counts as wrong only if it is at least **1.5x
-  slower** than the best alternative we could force with a hint (`SLOWER_FACTOR` in
+- **Timing**: we measure the time in Python (`time.perf_counter`) around running the query
+  and fetching all rows. Every measurement is **2 warm-up runs that we do not count, then
+  7 timed runs** (`lab/timing.py`). We report the median, min, max and standard deviation.
+  Because of the warm-up, all numbers are with a warm cache, in memory.
+- **Plans** come from `EXPLAIN` (estimates) and `ANALYZE` (the same plan, really run, with
+  `r_rows` and `r_filtered`). `ANALYZE FORMAT=JSON` also gives the subquery cache numbers.
+- **"Wrong plan"**: we only call the optimizer's plan wrong if it is at least **1.5x
+  slower** than the best other plan we could force with a hint (`SLOWER_FACTOR` in
   `lab/experiments.py`).
-- **Controlled variables**: experiments change one thing at a time (one statistics state,
-  one cost variable) and put the server back afterwards (session variables reset, InnoDB costs
-  restored from the values read at the start, test index dropped). `tests/test_report.py`
-  checks that the InnoDB costs at the end equal those at the start.
-- **No number in this README is typed by hand.** The results block is generated from
-  `results/laptop-win11/results.json` by `make_report.py`; `tests/test_report.py` fails if the
-  two disagree.
+- **One change at a time**: each experiment changes one thing (one statistics state, one
+  cost setting) and puts the server back afterwards: session settings are reset, InnoDB
+  costs go back to the values read at the start, and the test index is dropped.
+  `tests/test_report.py` checks that the InnoDB costs at the end are the same as at the start.
+- **The result tables are not typed by hand.** `make_report.py` makes the results block from
+  `results/laptop-win11/results.json`, and `tests/test_report.py` fails if the two don't
+  match. The same test also checks the main claims of the Findings section against the JSON.
 
 ## Why MariaDB, and why these features
 
-The assignment is about *reading and steering an optimizer with evidence*. MariaDB
-is a good place to learn that, because it exposes more of its optimizer than most
-databases, and every tool this workbench uses is built in:
+The task is about *reading and steering an optimizer with evidence*. MariaDB is a
+good place to learn this, because it shows more of its optimizer than most
+databases, and every tool we use is built in:
 
 | need | MariaDB feature | used in |
 |---|---|---|
-| predicted vs real rows, per table | `ANALYZE SELECT` (`r_rows`, `r_filtered`), `ANALYZE FORMAT=JSON` (`r_total_time_ms`, `r_engine_stats`, subquery cache hit ratio) | exp 1, 2, 4, 6 |
+| expected vs real rows, per table | `ANALYZE SELECT` (`r_rows`, `r_filtered`), `ANALYZE FORMAT=JSON` (`r_total_time_ms`, `r_engine_stats`, subquery cache hit ratio) | exp 1, 2, 4, 6 |
 | statistics on columns without an index | engine-independent statistics in `mysql.column_stats`, `ANALYZE TABLE ... PERSISTENT FOR`, `use_stat_tables`, `optimizer_use_condition_selectivity` | exp 2 |
 | a choice of histogram | `histogram_type` = `SINGLE_PREC_HB`, `DOUBLE_PREC_HB`, `JSON_HB` (10.8+), `histogram_size` | exp 2 |
-| the cost model as data | `information_schema.OPTIMIZER_COSTS`, session costs (`optimizer_where_cost`, `optimizer_scan_setup_cost`), per-engine costs (`innodb.optimizer_row_lookup_cost`, ...) from the 11.0 cost-model rewrite | exp 3 |
+| the cost model as data | `information_schema.OPTIMIZER_COSTS`, session costs (`optimizer_where_cost`, `optimizer_scan_setup_cost`), costs per engine (`innodb.optimizer_row_lookup_cost`, ...) from the new cost model in 11.0 | exp 3 |
 | why a plan was chosen | `optimizer_trace` | exp 4 |
 | a plan you can send to someone else | Optimizer Context Recorder: `optimizer_record_context`, `information_schema.OPTIMIZER_CONTEXT`, `optimizer_replay_context` (13.1) | exp 5 |
 | features to switch off and measure | `optimizer_switch` (`table_elimination`, `subquery_cache`, `index_condition_pushdown`), `join_cache_level` (hash join) | exp 6 |
-| reproducible data with no files | the Sequence engine (`seq_1_to_500000`) | `sql/02_data.sql` |
+| the same data without data files | the Sequence engine (`seq_1_to_500000`) | `sql/02_data.sql` |
 
-MySQL 8 has `EXPLAIN ANALYZE` and histograms, PostgreSQL has `EXPLAIN (ANALYZE)` and
-extended statistics, but neither has a cost model you can read from a table and change
-per engine, nor a recorder that turns the optimizer's whole input into a script you can
-replay on an empty server. Those two are what experiments 3 and 5 are built on.
+MySQL 8 has `EXPLAIN ANALYZE` and histograms, and PostgreSQL has `EXPLAIN (ANALYZE)`
+and extended statistics. But neither has a cost model you can read from a table and
+change per engine, and neither has a recorder that turns everything the optimizer
+used into a script you can replay on an empty server. Experiments 3 and 5 are built
+on exactly these two things.
 
-**When this is *not* the right tool**: if a query is slow because it reads a lot of data
-that it really needs, no plan fixes it, and `ANALYZE` will just confirm `rows ≈ r_rows`.
-And if the data is cold on disk, our in-memory measurements of the cost crossover do not
-transfer: recalibrating the costs only makes sense against measurements from your own server.
+**When this is *not* the right tool**: if a query is slow because it really needs to
+read a lot of data, no plan will fix it, and `ANALYZE` will just show `rows ≈ r_rows`.
+And if your data is on disk and not in memory, our numbers for where the range scan
+stops being faster do not apply to you. Changing the costs only makes sense if you
+measure on your own server.
 
 ## Limitations
 
-- **One machine, in-memory, single client.** All timings are warm-cache numbers on a
-  Windows laptop with the whole data set in the buffer pool and no concurrent load. A
-  server reading from disk would move the range/full-scan crossover (experiment 3); that
-  is the point of the cost constants, but we did not measure it. The repeat run checks
-  stability on the same machine, not across machines. CI runs every experiment on Linux
-  (GitHub Actions) at 3 repeats, but those runners are shared, so we do not report their times.
-- **Client-side timing** includes network round trip on localhost and fetching the result
-  in Python. For the fast queries (a few ms) that overhead is a visible part of the number,
-  so we do not compare fast queries with each other. The smallest difference we build a
-  conclusion on is the calibrated 10% query (173 ± 11.7 vs 112 ± 5.7 ms), about five
-  standard deviations apart; the others are 7x or more.
-- **Synthetic data.** The skew and correlations were designed on purpose. They are realistic
-  in kind (pending orders are recent; amounts have a long tail) but the exact sizes are ours.
-- **The cost calibration is for this query shape.** Lowering
+- **One machine, in memory, one client.** All timings are with a warm cache on a Windows
+  laptop, with all data in the buffer pool and nothing else running. A server that reads
+  from disk would move the range/full-scan switch (experiment 3). That is what the cost
+  settings are for, but we did not measure it. The repeat run checks that the results are
+  stable on the same machine, not on other machines. CI runs every experiment on Linux
+  (GitHub Actions) with 3 repeats, but those machines are shared, so we do not report
+  their times.
+- **Timing on the client side** includes the round trip over localhost and fetching the
+  result in Python. For fast queries (a few ms) this is a noticeable part of the time, so we
+  do not compare fast queries with each other. The smallest difference we draw a conclusion
+  from is the calibrated 10% query (173 ± 11.7 vs 112 ± 5.7 ms), about five standard
+  deviations apart. All other differences are bigger.
+- **The data is made up.** We designed the uneven values and the links between columns on
+  purpose. They are realistic in kind (pending orders are recent, amounts have a long tail),
+  but the exact sizes are ours.
+- **The cost calibration is only for this kind of query.** Lowering
   `innodb.optimizer_row_lookup_cost` fixed the 10% range query, but it changes every InnoDB
   plan on the server. We did not test what it does to other queries.
-- **Context Recorder (13.1.2)**: replay answers only the question that was recorded. A
-  different literal, another query or a new index gives a warning and an estimate based on the
-  empty replay tables. The script also runs `SET GLOBAL` for 48 cost variables on the replay
-  server, so do not replay on a server other people use.
-- **Not covered**: index merge, rowid filters, partition pruning, `optimizer_join_limit_pref_ratio`,
-  semi-join strategies beyond what the subquery query shows.
+- **Context Recorder (13.1.2)**: replay only answers the question that was recorded. A
+  different value, a different query or a new index gives a warning and an estimate based on
+  the empty tables. The script also runs `SET GLOBAL` for 48 cost settings on the replay
+  server, so do not replay on a server that other people use.
+- **Not covered**: index merge, rowid filters, partition pruning,
+  `optimizer_join_limit_pref_ratio`, and semi-join strategies beyond what the subquery
+  query shows.
 
 ## Repository map
 
 ```
 .
 ├── README.md                 this file
-├── DEVELOPERREADME.md        how the code is structured, for editing it
 ├── docs/
 │   ├── reading-plans.md      how to read EXPLAIN / ANALYZE, for first-time readers
 │   ├── RESULTS.md            every measured table (generated)

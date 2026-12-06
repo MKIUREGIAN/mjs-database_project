@@ -6,3 +6,6 @@ __pycache__/
 *.log
 .DS_Store
 context.sql
+
+# team-only notes, not part of the repo
+DEVELOPERREADME.md

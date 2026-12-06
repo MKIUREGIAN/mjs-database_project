@@ -16,20 +16,20 @@ def load_env():
                 continue
             k, v = line.split("=", 1)
             os.environ.setdefault(k.strip(), v.strip())
-
-
 load_env()
+
 
 
 def get(name, default=None):
     return os.environ.get(name, default)
-
 
 def password():
     pw = get("MARIADB_ROOT_PASSWORD")
     if not pw:
         raise SystemExit("MARIADB_ROOT_PASSWORD is not set. Copy .env.example to .env and edit it.")
     return pw
+
+
 
 
 HOST = get("DB_HOST", "127.0.0.1")

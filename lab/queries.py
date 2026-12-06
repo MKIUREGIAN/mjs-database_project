@@ -2,6 +2,7 @@
 for in its plan. The same queries are in examples/*.sql for people who prefer
 to paste them into the mariadb client by hand."""
 
+
 # Experiment 1: EXPLAIN against ANALYZE. Each one makes the optimizer choose something.
 QUERIES = {
     "q1_rare_status": {
@@ -47,6 +48,9 @@ QUERIES = {
     },
 }
 
+
+
+
 # Experiment 2: histograms. Non-indexed orders.total, so only statistics can describe it.
 HISTOGRAM_JOIN = ("SELECT COUNT(*), SUM(i.qty) FROM order_items i "
                   "JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id "
@@ -59,10 +63,16 @@ SELECTIVITY_PREDICATES = [
     "total > 150",
 ]
 
+
+
+
+
 # Experiment 3: cost settings. A range on created_at that covers the newest pct% of orders.
 # Orders arrive every 126 seconds, so row id n has created_at = 2024-01-01 + n*126 s.
 RANGE_SCAN = "SELECT SUM(total) FROM orders {hint} WHERE created_at >= %s"   # %s = date, passed as a parameter
 RANGE_PCTS = list(range(2, 42, 2))
+
+
 
 # Experiment 4: queries the optimizer gets wrong.
 WRONG_PLAN_QUERY = QUERIES["q6_pending_oldest"]["sql"]

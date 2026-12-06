@@ -13,13 +13,14 @@ def connect(port=None, database=DATABASE):
                            client_flag=CLIENT.MULTI_STATEMENTS)
 
 
+
+
 def split_sql(text):
     """Split a .sql file into statements. Good enough for our own files:
     no ';' inside strings, no DELIMITER blocks."""
     lines = [l for l in text.splitlines() if not l.strip().startswith("--")]
     parts = re.split(r";\s*(?:\n|$)", "\n".join(lines))
     return [p.strip() for p in parts if p.strip()]
-
 
 def run_file(conn, path):
     with open(path, encoding="utf-8") as f:
@@ -31,19 +32,18 @@ def run_file(conn, path):
     return len(statements)
 
 
+
+
 def execute(conn, sql, args=None):
     cur = conn.cursor()
     cur.execute(sql, args)
     cur.fetchall()
-
 
 def rows_as_dicts(conn, sql, args=None):
     cur = conn.cursor()
     cur.execute(sql, args)
     cols = [d[0] for d in cur.description]
     return [dict(zip(cols, r)) for r in cur.fetchall()]
-
-
 def scalar(conn, sql, args=None):
     cur = conn.cursor()
     cur.execute(sql, args)
