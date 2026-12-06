@@ -49,7 +49,7 @@ Important data facts (tested in `tests/test_database.py`):
 
 - `status = 'pending'`: 14,850 orders, all with id > 485,000 (the newest 3%). Experiment 4 depends on this.
 - `status = 'disputed'`: 500 orders, all `channel = 'marketplace'`.
-- `total >= 1000`: exactly 2,500 orders (0.5%), `total` has no index. Experiment 2 depends on this.
+- `total >= 1000`: exactly 2,475 orders (0.5%), `total` has no index. Experiment 2 depends on this.
 - `created_at` = 2024-01-01 + id × 126 s, so "newest N%" is `id > 500000 - N*5000`. Experiment 3 uses this.
 
 ### Python package `lab/`
