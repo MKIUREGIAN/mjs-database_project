@@ -128,6 +128,8 @@ def limits(sql, other_literal_sql, other_query_sql, what_if_index):
             rep, "SELECT optimizer_row_lookup_cost AS c FROM information_schema.optimizer_costs "
                  "WHERE engine = 'InnoDB'")[0]["c"])
         execute(rep, "SET SESSION optimizer_replay_context = ''")
+        # leave the replay server empty again, the what-if index would change the next manual replay
+        execute(rep, "DROP DATABASE IF EXISTS shop")
         rep.close()
     except pymysql.MySQLError as e:
         out["error"] = str(e)

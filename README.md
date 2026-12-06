@@ -357,6 +357,7 @@ EXPLAIN output (in PowerShell: `| Select-Object -Skip 1 | Set-Content context.sq
 mariadb -h127.0.0.1 -P33306 -uroot -p shop -N --raw -e "SET optimizer_record_context=ON;
   EXPLAIN SELECT id, customer_id, total FROM orders WHERE status = 'pending' ORDER BY created_at LIMIT 10;
   SELECT context FROM information_schema.OPTIMIZER_CONTEXT" | tail -n +2 > context.sql
+mariadb -h127.0.0.1 -P33307 -uroot -p -e "DROP DATABASE IF EXISTS shop"   # start from an empty server
 mariadb -h127.0.0.1 -P33307 -uroot -p < context.sql
 ```
 
