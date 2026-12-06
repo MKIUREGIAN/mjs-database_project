@@ -99,12 +99,7 @@ i      ref     idx_product   300    300.27  100       100
 o      eq_ref  PRIMARY       1      1       80.07     0.47
 ```
 
-Read it top-down as nested loops: for each of the 500 products, read ~300 order
-items, and for each item look up its order (1 row) and check `total >= 1000`.
-That is 150,000 order lookups, of which only 0.47% survive. The optimizer
-expected 80% to survive (`filtered`), so it thought starting from `orders` would
-not save anything. With a histogram it knows the real 0.5%, starts from `orders`,
-and the same query takes about a quarter of the time (experiment 2).
+The displayed plan is the **no-histogram plan**. Read it top-down as nested loops: for each of the 500 products, read ~300 order items, and for each item look up its order (1 row) and check `total >= 1000`. That is 150,000 order lookups, of which only 0.47% survive. The optimizer expected 80% to survive (`filtered`), so it underestimated how selective the condition was. With a `JSON_HB` histogram, it estimates the real share much more accurately (about 0.5%) and changes the join order to start from `orders`. The query then takes about a quarter of the time (experiment 2).
 
 ## 6. When the plan is wrong: a checklist
 
