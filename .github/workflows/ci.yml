@@ -38,6 +38,33 @@ jobs:
         run: python -m pytest -v
       - name: smoke run of every experiment (3 repeats, results not committed)
         run: python run_all.py --repeats 3 --machine ci
+      - name: validate CI experiment results
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("results/ci/results.json")
+          assert path.exists(), "CI results file was not created"
+
+          data = json.loads(path.read_text())
+
+          required = {
+              "meta", "plan_vs_actual", "histograms",
+              "costs", "wrong_plan", "context_recorder", "features"
+          }
+          missing = required - data.keys()
+          assert not missing, f"Missing experiments: {missing}"
+
+          assert data["meta"]["repeats"] == 3
+
+          for name in ("wrong_plan", "three_table_join"):
+              result = data["context_recorder"][name]
+              assert result["same_plan"], f"{name}: replay plan differs"
+              assert result["replay_server_rows"] == 0
+
+          print("All six experiments produced valid CI results.")
+          PY
       - name: report builds from the CI results
         run: |
           cp README.md /tmp/README.md
