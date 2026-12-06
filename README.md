@@ -83,7 +83,7 @@ optimizer assumes `filtered = 100%`; with statistics but no histogram it interpo
 between min and max: (max - 1000) / (max - min) = **80%**. Either way it starts from
 `products` and looks up ~150,000 orders through the join, throwing 99.5% of them away. With
 a JSON_HB histogram it estimates **0.58%** (real 0.50%), starts with one scan of `orders`
-and joins only the ~2,500 survivors. At 2 categories 906 ms -> 229 ms, at 8 categories
+and joins only the ~2,475 survivors. At 2 categories 906 ms -> 229 ms, at 8 categories
 3.7 s -> 0.24 s: the bad plan grows with the number of categories, the good one stays flat
 ([chart](#results)). Statistics without a histogram were no better than no statistics.
 
