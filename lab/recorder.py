@@ -25,14 +25,19 @@ from .plans import plan_shape
 
 def record(conn, sql):
     execute(conn, "SET SESSION optimizer_record_context = ON")
-    execute(conn, "EXPLAIN " + sql)
-    rows = rows_as_dicts(conn, "SELECT query, context FROM information_schema.optimizer_context")
-    execute(conn, "SET SESSION optimizer_record_context = OFF")
-    if not rows:
-        return None
-    ctx = rows[-1]["context"]
-    return ctx.decode("utf-8") if isinstance(ctx, (bytes, bytearray)) else ctx
+    try:
+        execute(conn, "EXPLAIN " + sql)
+        rows = rows_as_dicts(
+            conn,
+            "SELECT query, context FROM information_schema.optimizer_context"
+        )
+        if not rows:
+            return None
 
+        ctx = rows[-1]["context"]
+        return ctx.decode("utf-8") if isinstance(ctx, (bytes, bytearray)) else ctx
+    finally:
+        execute(conn, "SET SESSION optimizer_record_context = OFF")
 
 def describe_context(ctx):
     return {"bytes": len(ctx),
