@@ -375,9 +375,7 @@ All four tables are InnoDB. The design choices exist to give the optimizer real 
   one cost variable) and put the server back afterwards (session variables reset, InnoDB costs
   restored from the values read at the start, test index dropped). `tests/test_report.py`
   checks that the InnoDB costs at the end equal those at the start.
-- **No number in this README is typed by hand.** The results block is generated from
-  `results/laptop-win11/results.json` by `make_report.py`; `tests/test_report.py` fails if the
-  two disagree.
+- **The Results block is generated from `results/laptop-win11/results.json` by `make_report.py`.** The Findings section contains written interpretations of the measured results. `tests/test_report.py` checks that the generated Results block matches the committed data.
 
 ## Why MariaDB, and why these features
 
