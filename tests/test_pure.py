@@ -1,8 +1,9 @@
 """Tests that need no database."""
+import pytest
 from lab.db import split_sql
 from lab.plans import plan_shape, find_key
 from lab.queries import QUERIES, WRONG_PLAN_ALTERNATIVES
-from lab.recorder import describe_context
+from lab.recorder import describe_context, record
 from lab.timing import summarize
 
 
@@ -60,3 +61,22 @@ def test_wrong_plan_alternatives_only_add_hints():
     for label, sql in WRONG_PLAN_ALTERNATIVES.items():
         assert sql.replace(" FORCE INDEX (idx_status)", "").replace(
             " IGNORE INDEX FOR ORDER BY (idx_created)", "") == base, label
+        
+def test_record_disables_context_after_explain_error(monkeypatch):
+    calls = []
+
+    def fake_execute(conn, sql):
+        calls.append(sql)
+        if sql.startswith("EXPLAIN"):
+            raise RuntimeError("simulated EXPLAIN failure")
+
+    monkeypatch.setattr("lab.recorder.execute", fake_execute)
+
+    with pytest.raises(RuntimeError, match="simulated EXPLAIN failure"):
+        record(None, "SELECT 1")
+
+    assert calls == [
+        "SET SESSION optimizer_record_context = ON",
+        "EXPLAIN SELECT 1",
+        "SET SESSION optimizer_record_context = OFF",
+    ]
